@@ -450,7 +450,4 @@ impl Ui {
             prefs::set(key, json!(width));
         }
     }
-
-    /// Opens Search (item 5 fills it in).
-    pub(super) fn open_search(self: &Rc<Self>) {}
 }

@@ -223,6 +223,23 @@ const NL: &[(&str, &str)] = &[
     ("years", "jaar"),
     ("{done} of {total}", "{done} van {total}"),
     ("{n} selected", "{n} geselecteerd"),
+    ("A goal with an end, made of tasks.", "Een doel met een einde, opgebouwd uit taken."),
+    ("A part of life with no end, like work or home.", "Een deel van je leven zonder einde, zoals werk of thuis."),
+    ("Collapse", "Inklappen"),
+    ("Collapse sidebar", "Zijbalk inklappen"),
+    ("Expand", "Uitklappen"),
+    ("Expand sidebar", "Zijbalk uitklappen"),
+    ("New List", "Nieuwe lijst"),
+    ("Nothing found", "Niets gevonden"),
+    ("Reminders on this device", "Herinneringen op dit apparaat"),
+    ("Reminders work on this device.", "Herinneringen werken op dit apparaat."),
+    ("Resize sidebar", "Breedte van de zijbalk aanpassen"),
+    ("Resize task panel", "Breedte van het taakpaneel aanpassen"),
+    ("Search", "Zoeken"),
+    ("Search tasks, projects and areas", "Zoek taken, projecten en gebieden"),
+    ("Send a test notification", "Proefmelding sturen"),
+    ("Try another word, or fewer words.", "Probeer een ander woord, of minder woorden."),
+    ("Untitled", "Zonder titel"),
 ];
 
 fn dutch() -> bool {

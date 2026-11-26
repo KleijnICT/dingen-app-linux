@@ -617,3 +617,37 @@ menubutton.foot-button > button:checked { background: alpha(@dg_fg, 0.05); color
 .menu-strong { font-weight: 600; }
 .menu-hint { font-size: 11px; color: @dg_muted; }
 .sidebar-head { background: @dg_sidebar; }
+
+/* --- Search --- */
+dialog.search-dialog > widget > widget,
+dialog.search-dialog sheet,
+dialog.search-dialog floating-sheet > sheet {
+  background: @dg_surface;
+  color: @dg_fg;
+  border-radius: 12px;
+}
+.search-field {
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid @dg_line;
+}
+entry.search-input {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  font-size: 17px;
+  color: @dg_fg;
+}
+.search-results { padding: 6px; }
+button.search-hit {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: @dg_fg;
+  font-weight: 400;
+}
+button.search-hit:hover { background: alpha(@dg_fg, 0.05); }
+button.search-hit.active { background: alpha(@dg_accent, 0.16); }

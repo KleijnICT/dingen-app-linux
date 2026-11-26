@@ -72,10 +72,18 @@ As in the web app, plus a few for the desktop.
 | `Esc`                      | Close the panel, then clear the selection             |
 | `Backspace` / `Delete`     | Delete the selected task (several: asks first)        |
 | Click, `Ctrl`+click, `Shift`+click, double click | Select, add or remove one, select a range, open |
+| `/` or `Ctrl+F`            | Search areas, projects and tasks                      |
 | `[`                        | Fold the sidebar to a rail of icons, or unfold it     |
 | Arrows, `Home`, `End`, `Enter` on a pane's edge | Make the sidebar or panel narrower or wider; back to the default |
 | `Ctrl+R` or `F5`           | Sync now                                              |
 | `Ctrl+Q`                   | Quit                                                  |
+
+## Reminders
+
+A task's reminder becomes a desktop notification at its moment, on this
+computer's clock, with Open and Mark as done. It needs the app to be running:
+reminders missed in the last ten minutes still come after a start, older ones
+are let go. Settings has a switch for this device and a test notification.
 
 ## Where things are kept
 

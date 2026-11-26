@@ -24,7 +24,9 @@ use std::sync::mpsc::Sender;
 
 #[cfg(debug_assertions)]
 mod dev;
+mod find;
 mod keys;
+mod notify;
 mod pages;
 mod panel;
 mod rows;
@@ -122,6 +124,8 @@ struct Ui {
     repeat_draft: RefCell<Option<(String, serde_json::Value)>>,
     /// Entities made here that the worker has not sent back yet.
     made: RefCell<Vec<(&'static str, dingen_core::model::Obj)>>,
+    /// Reminders are sent up to this moment (`YYYY-MM-DD HH:MM`, local).
+    reminded_until: RefCell<String>,
     /// Open sheets; while there are any, drawing waits (`dirty`).
     sheets_open: Cell<u32>,
     dirty: Cell<bool>,
@@ -229,6 +233,7 @@ impl Ui {
                     }
                 }
                 self.render();
+                self.check_reminders();
             }
             Event::Status(status) => {
                 *self.status.borrow_mut() = status;
@@ -524,6 +529,19 @@ pub fn build(app: &adw::Application) {
         child.set_xalign(0.0);
     }
     sheet_content.append(&tags_button);
+    let reminders_check = gtk::CheckButton::with_label(tr("Reminders on this device"));
+    reminders_check.add_css_class("quiet-check");
+    reminders_check.set_widget_name("settings:reminders");
+    reminders_check.set_active(notify::reminders_on());
+    reminders_check.connect_toggled(|check| prefs::set("remindersOff", (!check.is_active()).into()));
+    sheet_content.append(&reminders_check);
+    let test_button = gtk::Button::with_label(tr("Send a test notification"));
+    test_button.add_css_class("button-quiet");
+    test_button.set_widget_name("settings:test-notification");
+    if let Some(child) = test_button.child().and_downcast::<gtk::Label>() {
+        child.set_xalign(0.0);
+    }
+    sheet_content.append(&test_button);
     sheet_content.append(&sign_out);
     let sheet = gtk::Popover::new();
     sheet.add_css_class("sheet");
@@ -718,6 +736,7 @@ pub fn build(app: &adw::Application) {
         added: RefCell::new(vec![]),
         repeat_draft: RefCell::new(None),
         made: RefCell::new(vec![]),
+        reminded_until: RefCell::new(String::new()),
         sheets_open: Cell::new(0),
         dirty: Cell::new(false),
         asking_delete: Cell::new(false),
@@ -746,6 +765,12 @@ pub fn build(app: &adw::Application) {
     ui.new_list_slot.append(&new_list);
     ui.connect_grip(&sidebar_grip, crate::layout::Edge::Right);
     ui.connect_grip(&panel_grip, crate::layout::Edge::Left);
+
+    let handle = ui.clone();
+    test_button.connect_clicked(move |_| {
+        handle.notify("test", "Dingen", tr("Reminders work on this device."), None)
+    });
+    ui.start_reminders(app);
 
     // Signing in.
     let handle = ui.clone();
@@ -788,6 +813,10 @@ pub fn build(app: &adw::Application) {
         }
     });
     window.add_action(&new_task);
+    let search = gio::SimpleAction::new("search", None);
+    let handle = ui.clone();
+    search.connect_activate(move |_, _| handle.open_search());
+    window.add_action(&search);
     keys::connect(&ui);
 
     // Events from the worker.

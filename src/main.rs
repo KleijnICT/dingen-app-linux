@@ -5,6 +5,8 @@ mod i18n;
 mod icons;
 mod layout;
 mod prefs;
+mod reminders;
+mod search;
 mod session;
 mod theme;
 mod ui;
@@ -31,5 +33,6 @@ fn main() -> glib::ExitCode {
     app.add_action(&quit);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("win.sync", &["<Control>r", "F5"]);
+    app.set_accels_for_action("win.search", &["<Control>f"]);
     app.run()
 }

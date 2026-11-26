@@ -35,3 +35,13 @@ Each says what the client does now and where that came from.
 7. **Moving a project to another area** writes `areaId` and an `order` at the
    end of that area, without `spaceId` (web app `ProjectPage.tsx`); in a
    shared space this may need the move rules of §6.4.
+
+## Search and reminders
+
+8. **Search** follows the web app (`search.ts`): areas, open projects and
+   open tasks whose title (or a task's notes) holds every word, ignoring case
+   and accents; title matches first, at most 30. The spec has no rule.
+9. **Missed reminders.** The spec pins the moment (conformance `reminders`),
+   not what a device does with moments it missed while it was not running.
+   This client shows those of the last ten minutes after a start and lets
+   older ones go.
