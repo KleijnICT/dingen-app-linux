@@ -34,7 +34,7 @@ impl Ui {
         drop: Option<Spot>,
         drag: Option<String>,
     ) -> gtk::Button {
-        let rail = self.rail.get();
+        let rail = self.rail_now();
         let content = row_box(10);
         content.append(image);
         if !rail {
@@ -77,7 +77,7 @@ impl Ui {
 
     pub(super) fn render_sidebar(self: &Rc<Self>, account: &Account, containers: &Containers, today: &str) {
         let palette = self.palette();
-        let rail = self.rail.get();
+        let rail = self.rail_now();
         self.apply_sidebar_shape();
         let lists = views::task_lists(account, today);
         let page = self.page.borrow().clone();
@@ -91,6 +91,20 @@ impl Ui {
             self.sidebar_list.append(&search);
         }
         for (list, title, name) in LISTS {
+            // Review sits between Someday and the Logbook.
+            if list == Page::Logbook {
+                let image = icon("list-restart", palette.get("evening"), 18);
+                self.sidebar_list.append(&self.nav_item(
+                    Page::Review,
+                    &image,
+                    tr("Review"),
+                    0,
+                    "review",
+                    page == Page::Review,
+                    None,
+                    None,
+                ));
+            }
             // Inbox and Today show how many tasks they hold.
             let count = match list {
                 Page::Inbox => lists.inbox.len(),
@@ -256,7 +270,11 @@ impl Ui {
 
     /// The sidebar full or as a rail, at its width.
     fn apply_sidebar_shape(&self) {
-        let rail = self.rail.get();
+        // In the review the sidebar folds to a rail, unless unfolded there.
+        let reviewing = *self.page.borrow() == Page::Review;
+        let rail = self.rail.get() || (reviewing && !self.review_open.get());
+        self.review_slot.set_visible(reviewing);
+        self.review_slot.set_width_request(self.sidebar_width.get());
         // Focus mode on Today: the sidebar steps aside.
         let hidden = self.focus.get() && *self.page.borrow() == Page::Today;
         self.sidebar_box.set_visible(!hidden);
@@ -298,8 +316,17 @@ impl Ui {
         self.sidebar_fold.set_hexpand(rail);
     }
 
+    /// Whether the sidebar is a rail now: the user's fold, or the review's.
+    pub(super) fn rail_now(&self) -> bool {
+        self.rail.get() || (*self.page.borrow() == Page::Review && !self.review_open.get())
+    }
+
     /// Folds the sidebar to a rail of icons, or unfolds it; kept per device.
     pub(super) fn toggle_rail(self: &Rc<Self>) {
+        if *self.page.borrow() == Page::Review {
+            self.review_open.set(!self.review_open.get());
+            return self.render();
+        }
         self.rail.set(!self.rail.get());
         prefs::set("sidebarCollapsed", json!(self.rail.get()));
         self.render();

@@ -167,7 +167,7 @@ impl Ui {
                     true,
                 );
             }
-            Page::Today => self.render_today(account, containers, today, &shown, &listed),
+            Page::Today => self.render_today(account, containers, today, &shown, &listed, area.as_deref()),
             Page::Upcoming => {
                 let mut days: Vec<&str> = lists
                     .upcoming
@@ -176,12 +176,18 @@ impl Ui {
                     .chain(&projects.upcoming)
                     .map(|d| d.date.as_str())
                     .collect();
+                // Days with only appointments show too.
+                let event_days = self.event_days();
+                days.extend(event_days.iter().map(String::as_str));
                 days.sort_unstable();
                 days.dedup();
                 for day in days {
                     let heading = self.heading(&date_words(day, today), true, None);
                     heading.set_widget_name(&format!("group:{day}"));
                     self.content.append(&heading);
+                    if let Some(events) = self.day_events(account, day, None, None) {
+                        self.content.append(&events);
+                    }
                     for dated in projects.upcoming.iter().filter(|d| d.date == day) {
                         if let Some(project) = account.project(&dated.id) {
                             self.content
@@ -252,7 +258,14 @@ impl Ui {
             }
         }
 
-        if shown.is_empty() && listed.is_empty() {
+        let has_events = match page {
+            Page::Today => {
+                !self.focus.get() && self.day_events(account, today, None, area.as_deref()).is_some()
+            }
+            Page::Upcoming => !self.event_days().is_empty(),
+            _ => false,
+        };
+        if shown.is_empty() && listed.is_empty() && !has_events {
             let (title, text) = match page {
                 Page::Inbox => (
                     "Your Inbox is empty",
@@ -312,6 +325,7 @@ impl Ui {
         Some(heading)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn render_today(
         self: &Rc<Self>,
         account: &Account,
@@ -319,8 +333,15 @@ impl Ui {
         today: &str,
         shown: &[&Task],
         listed: &[String],
+        area: Option<&str>,
     ) {
         let focus = self.focus.get();
+        // Appointments of the whole day and those that began before, on top.
+        if !focus {
+            if let Some(events) = self.day_events(account, today, Some(None), area) {
+                self.content.append(&events);
+            }
+        }
         if !focus {
             for id in listed {
                 if let Some(project) = account.project(id) {
@@ -358,7 +379,14 @@ impl Ui {
                 self.content.append(&heading);
                 heading
             });
-            if items.is_empty() {
+            // The appointments that start in this daypart, under its heading.
+            let events = (!focus)
+                .then(|| part.and_then(|p| self.day_events(account, today, Some(Some(p)), area)))
+                .flatten();
+            if let Some(events) = &events {
+                self.content.append(events);
+            }
+            if items.is_empty() && events.is_none() {
                 // An empty group is a place to drop while dragging.
                 let rows = Rc::new(crate::edit::Group {
                     target: Some(MoveTarget::When {
@@ -372,6 +400,22 @@ impl Ui {
                 if let Some(heading) = &heading {
                     heading.add_css_class("drop-zone");
                     heading.set_visible(false);
+                    self.drop_target(heading, Spot::GroupEnd(rows));
+                }
+                continue;
+            }
+            if items.is_empty() {
+                // Only appointments: the heading still takes drops.
+                let rows = Rc::new(crate::edit::Group {
+                    target: Some(MoveTarget::When {
+                        when: when_today.clone(),
+                        daypart: daypart.clone(),
+                    }),
+                    order_field: OrderField::TodayOrder,
+                    daypart: daypart.clone(),
+                    rows: vec![],
+                });
+                if let Some(heading) = &heading {
                     self.drop_target(heading, Spot::GroupEnd(rows));
                 }
                 continue;
@@ -508,6 +552,19 @@ impl Ui {
                 move |popover| ui.filter_sheet(popover, list),
             );
             self.toolbar.append(&button);
+        }
+        if *page == Page::Review && self.review_selected(&account).is_some() {
+            let content = row_box(6);
+            content.append(&icon("check", palette.get("fg"), 14));
+            content.append(&label(tr("Mark reviewed"), &[]));
+            let mark = gtk::Button::new();
+            mark.set_child(Some(&content));
+            mark.add_css_class("button-quiet");
+            mark.add_css_class("review-mark");
+            mark.set_widget_name("toolbar:mark-reviewed");
+            let ui = self.clone();
+            mark.connect_clicked(move |_| ui.mark_reviewed());
+            self.toolbar.append(&mark);
         }
         if *page == Page::Today {
             let focus = icon_button(

@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+mod calendar;
 #[cfg(debug_assertions)]
 mod dev;
 mod find;
@@ -30,6 +31,7 @@ mod listpages;
 mod notify;
 mod pages;
 mod panel;
+mod review;
 mod rows;
 mod settings;
 mod sheets;
@@ -51,6 +53,7 @@ enum Page {
     Logbook,
     Project(String),
     Area(String),
+    Review,
 }
 
 const LISTS: [(Page, &str, &str); 6] = [
@@ -138,6 +141,16 @@ struct Ui {
     rest_next: Cell<u64>,
     /// A task to open once the replica has it (from a link at start-up).
     link_task: RefCell<Option<String>>,
+    /// Review: the item picked in its list, the list beside the sidebar, and
+    /// whether the user unfolded the sidebar there.
+    review_pick: RefCell<Option<String>>,
+    review_slot: gtk::Box,
+    review_list: gtk::Box,
+    review_count: gtk::Label,
+    review_open: Cell<bool>,
+    /// The last appointments from the calendars, and when to ask again.
+    calendar: RefCell<calendar::CalendarData>,
+    calendar_due: Cell<Option<std::time::Instant>>,
     /// The tag filter of the page on screen.
     tag_filter: RefCell<Option<String>>,
     /// What the page's filter button offers.
@@ -190,6 +203,7 @@ impl Ui {
             Event::SignedIn { session, notice } => {
                 self.signin.password.set_text("");
                 *self.session.borrow_mut() = Some(session);
+                self.start_calendar();
                 *self.account.borrow_mut() = Account::default();
                 *self.page.borrow_mut() = Page::Today;
                 *self.open_task.borrow_mut() = None;
@@ -260,6 +274,7 @@ impl Ui {
                 }
                 self.render();
                 self.check_reminders();
+                self.fetch_calendar(false);
             }
             Event::Status(status) => {
                 *self.status.borrow_mut() = status;
@@ -329,6 +344,11 @@ impl Ui {
     // --- Drawing ---
 
     fn go(self: &Rc<Self>, page: Page) {
+        // Leaving the review brings back the user's own fold of the sidebar.
+        if page != Page::Review {
+            self.review_open.set(false);
+            *self.review_pick.borrow_mut() = None;
+        }
         *self.page.borrow_mut() = page;
         self.close_panel();
         self.selection.borrow_mut().clear();
@@ -467,9 +487,15 @@ impl Ui {
 
     /// A new, empty task where the user is, opened with its title to type.
     fn new_task(self: &Rc<Self>) {
+        let reviewed = self.review_selected(&self.account.borrow());
         let place = match &*self.page.borrow() {
             Page::Project(id) => Place::Project(id.clone()),
             Page::Area(id) => Place::Area(id.clone()),
+            Page::Review => match reviewed {
+                Some(("project", id)) => Place::Project(id),
+                Some((_, id)) => Place::Area(id),
+                None => Place::Inbox,
+            },
             _ => Place::Inbox,
         };
         self.new_task_in(place);
@@ -705,8 +731,30 @@ pub fn build(app: &adw::Application) {
     panel.set_hexpand(false);
 
     let main = row_box(0);
+    // Review: the list of what is due, beside the sidebar.
+    let review_head = pane_head();
+    let review_title = label(tr("Review"), &["pane-title"]);
+    review_title.set_hexpand(true);
+    review_head.append(&review_title);
+    let review_count = label("", &["nav-count"]);
+    review_head.append(&review_count);
+    let review_list = column(2);
+    review_list.add_css_class("sidebar-list");
+    let review_scroll = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .child(&review_list)
+        .build();
+    let review_slot = column(0);
+    review_slot.add_css_class("sidebar");
+    review_slot.add_css_class("review-queue");
+    review_slot.set_width_request(sidebar_width);
+    review_slot.append(&review_head);
+    review_slot.append(&review_scroll);
+    review_slot.set_visible(false);
     main.append(&sidebar);
     main.append(&sidebar_grip);
+    main.append(&review_slot);
     main.append(&content_pane);
     main.append(&panel);
 
@@ -789,6 +837,13 @@ pub fn build(app: &adw::Application) {
         rest_waiting: RefCell::new(HashMap::new()),
         rest_next: Cell::new(1),
         link_task: RefCell::new(None),
+        review_pick: RefCell::new(None),
+        review_slot,
+        review_list,
+        review_count,
+        review_open: Cell::new(false),
+        calendar: RefCell::new(Default::default()),
+        calendar_due: Cell::new(None),
         tag_filter: RefCell::new(None),
         page_filters: RefCell::new(Default::default()),
         focus: Cell::new(prefs::get_bool("focusMode")),
@@ -873,13 +928,16 @@ pub fn build(app: &adw::Application) {
         }
         if *handle.drawn_on.borrow() != today() && handle.session.borrow().is_some() {
             handle.render();
+            handle.fetch_calendar(true);
         }
+        handle.fetch_calendar(false);
         glib::ControlFlow::Continue
     });
     let handle = ui.clone();
     window.connect_is_active_notify(move |window| {
         if window.is_active() && handle.session.borrow().is_some() {
             handle.send(Command::Sync);
+            handle.fetch_calendar(true);
         }
     });
 

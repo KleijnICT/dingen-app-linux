@@ -478,6 +478,7 @@ button.picker-item.pressed { background: alpha(@dg_accent, 0.16); }
 button.swatch {
   min-width: 22px;
   min-height: 22px;
+  padding: 0;
   border-radius: 999px;
   border: 2px solid transparent;
 }
@@ -700,3 +701,21 @@ dialog.settings-dialog floating-sheet > sheet { background: @dg_bg; color: @dg_f
 .settings-body { padding: 24px 32px 32px 32px; }
 .settings-group-title { font-size: 13px; font-weight: 600; }
 .settings-hint { font-size: 13px; color: @dg_muted; }
+
+/* --- Appointments --- */
+.calendar-events { margin: 2px 10px 6px 10px; }
+.calendar-event { font-size: 13px; min-height: 24px; }
+.calendar-dot { min-width: 8px; min-height: 8px; border-radius: 999px; }
+.calendar-time { color: @dg_muted; font-variant-numeric: tabular-nums; min-width: 84px; }
+.calendar-location { color: @dg_muted; font-size: 11px; }
+box.swatch-gray { background: @dg_muted; }
+box.swatch-red { background: @dg_area_red; }
+box.swatch-orange { background: @dg_area_orange; }
+box.swatch-yellow { background: @dg_area_yellow; }
+box.swatch-green { background: @dg_area_green; }
+box.swatch-mint { background: @dg_area_mint; }
+box.swatch-blue { background: @dg_area_blue; }
+box.swatch-indigo { background: @dg_area_indigo; }
+box.swatch-purple { background: @dg_area_purple; }
+box.swatch-pink { background: @dg_area_pink; }
+.calendar-card { padding: 12px; border: 1px solid @dg_line; border-radius: 8px; background: @dg_surface; }

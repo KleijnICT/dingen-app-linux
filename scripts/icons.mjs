@@ -31,7 +31,7 @@ for (const name of [
   'ellipsis', 'plus', 'circle-plus', 'calendar-clock', 'folder-input', 'tag', 'trash', 'copy', 'folder-plus',
   'list-plus', 'panel-left-close', 'panel-left-open', 'heading', 'rotate-ccw', 'circle-check', 'timer',
   'corner-down-right', 'moon', 'text-search', 'palette', 'list-filter', 'focus', 'link', 'external-link',
-  'user-round', 'bot', 'tags', 'calendar-days', 'arrow-down-up', 'shield-check', 'info', 'copy-check',
+  'list-restart', 'user-round', 'bot', 'tags', 'calendar-days', 'arrow-down-up', 'shield-check', 'info', 'copy-check',
 ]) {
   icons[name] = await fromLucide(name)
 }

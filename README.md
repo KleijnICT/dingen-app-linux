@@ -91,6 +91,19 @@ anywhere, it shows the task in the app; `scripts/install.sh` registers the
 app for these links. Addresses in notes open in the browser with a click
 (or Ctrl+click while editing).
 
+## Review and calendars
+
+Review (in the sidebar between Someday and the Logbook) lists the projects
+and areas that are due, beside the sidebar, which folds to a rail there;
+"Mark reviewed" moves on to the next. "Review every…" in a project's or
+area's menu sets how often.
+
+Appointments from calendars (secret iCal addresses, added under Settings →
+Calendars) show in Today under the daypart they start in and per day in
+Upcoming. The app asks for today and the next 14 days every 15 minutes and
+keeps the last answer to show offline. Days and times are in the server's
+time zone (api.md, open point 3).
+
 ## Reminders
 
 A task's reminder becomes a desktop notification at its moment, on this

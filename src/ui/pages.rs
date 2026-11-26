@@ -236,6 +236,7 @@ impl Ui {
             Page::Inbox | Page::Today | Page::Upcoming | Page::Anytime | Page::Someday => {
                 self.render_list(account, containers, today, &page, &lists, &projects)
             }
+            Page::Review => self.render_review(account, containers, today),
             Page::Logbook => self.render_logbook(account, containers, today, &lists, &projects),
             Page::Project(id) => {
                 if let Some(project) = account.project(id) {
@@ -295,7 +296,7 @@ impl Ui {
         }
     }
 
-    fn render_project(
+    pub(super) fn render_project(
         self: &Rc<Self>,
         account: &Account,
         containers: &Containers,
@@ -567,7 +568,13 @@ impl Ui {
             })
         });
         let (ui, pid) = (self.clone(), id.clone());
-        let move_to = MenuItem::panel("Move", "folder-input", move |popover| ui.area_list(popover, &pid));
+        let review_every = MenuItem::panel("Review every…", "refresh-cw", move |_| {
+            ui.review_every_panel("project", &pid)
+        });
+        let (ui, pid) = (self.clone(), id.clone());
+        let move_to = MenuItem::panel("Move to area", "folder-input", move |popover| {
+            ui.area_list(popover, &pid)
+        });
         let (ui, pid, area) = (self.clone(), id.clone(), project.area_id.clone());
         let delete = MenuItem::danger(
             "Delete project",
@@ -586,7 +593,7 @@ impl Ui {
         self.more_menu(
             "Project actions",
             "project-menu",
-            vec![toggle, when, deadline, tags, move_to, delete],
+            vec![toggle, when, deadline, review_every, tags, move_to, delete],
         )
     }
 
@@ -639,7 +646,7 @@ impl Ui {
         list.upcast()
     }
 
-    fn render_area(
+    pub(super) fn render_area(
         self: &Rc<Self>,
         account: &Account,
         containers: &Containers,
@@ -667,15 +674,23 @@ impl Ui {
         head.append(&self.more_menu(
             "Area actions",
             "area-menu",
-            vec![MenuItem::danger(
-                "Delete area",
-                "Delete this area with all its projects and tasks?",
-                None,
-                move || {
-                    ui.write(vec![Op::Act(Action::DeleteArea { area_id: aid.clone() })]);
-                    ui.go(Page::Today);
+            vec![
+                {
+                    let (ui, aid) = (self.clone(), id.clone());
+                    MenuItem::panel("Review every…", "refresh-cw", move |_| {
+                        ui.review_every_panel("area", &aid)
+                    })
                 },
-            )],
+                MenuItem::danger(
+                    "Delete area",
+                    "Delete this area with all its projects and tasks?",
+                    None,
+                    move || {
+                        ui.write(vec![Op::Act(Action::DeleteArea { area_id: aid.clone() })]);
+                        ui.go(Page::Today);
+                    },
+                ),
+            ],
         ));
         self.content.append(&head);
 

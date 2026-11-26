@@ -155,6 +155,8 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             let widget = named(name)?;
             if let Some(view) = widget.downcast_ref::<gtk::TextView>() {
                 view.buffer().set_text(text);
+            } else if let Some(spin) = widget.downcast_ref::<gtk::SpinButton>() {
+                spin.set_value(text.parse().map_err(|_| format!("{text:?} is no number"))?);
             } else if let Some(editable) = widget.dynamic_cast_ref::<gtk::Editable>() {
                 editable.set_text(text);
             } else {
@@ -277,6 +279,18 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 .find(|g| g.button() == gtk::gdk::BUTTON_SECONDARY)
                 .ok_or("no right click here")?;
             gesture.emit_by_name::<()>("pressed", &[&1i32, &20f64, &10f64]);
+        }
+        "scrollend" => {
+            // Every scrolled pane to its end, to see what is below the fold.
+            let mut all = vec![];
+            descendants(window.upcast_ref(), &mut all);
+            for scroll in all
+                .into_iter()
+                .filter_map(|w| w.downcast::<gtk::ScrolledWindow>().ok())
+            {
+                let adjustment = scroll.vadjustment();
+                adjustment.set_value(adjustment.upper());
+            }
         }
         "wait" => return Ok(rest.parse().ok()),
         "shot" => {
