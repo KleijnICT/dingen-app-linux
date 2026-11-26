@@ -591,7 +591,9 @@ pub fn task_of_link(uri: &str) -> Option<String> {
 }
 
 /// Builds the window and starts the worker.
-pub fn build(app: &adw::Application) {
+/// `show`: present the window now; without it (started at login with
+/// `--background`) Dingen runs hidden until it is opened.
+pub fn build(app: &adw::Application, show: bool) {
     let display = gtk::gdk::Display::default().expect("a display to show the window on");
     let theme = Theme::start(&display);
     let palette = theme.palette();
@@ -948,8 +950,15 @@ pub fn build(app: &adw::Application) {
     // Sync like the web app: every 15 seconds while the window is in use, and
     // when it gets the focus back. A new day redraws the lists.
     let (handle, watched) = (ui.clone(), window.clone());
+    // In the background (window closed) a sync every minute keeps the
+    // replica and its reminders current.
+    let ticks = Cell::new(0u32);
     glib::timeout_add_seconds_local(15, move || {
-        if handle.session.borrow().is_some() && watched.is_active() {
+        ticks.set(ticks.get().wrapping_add(1));
+        let hidden = !watched.is_visible();
+        if handle.session.borrow().is_some()
+            && (watched.is_active() || (hidden && ticks.get().is_multiple_of(4)))
+        {
             handle.send(Command::Sync);
         }
         if *handle.drawn_on.borrow() != today() && handle.session.borrow().is_some() {
@@ -981,7 +990,22 @@ pub fn build(app: &adw::Application) {
     });
 
     ui.send(Command::Start);
-    window.present();
+    // Closing the window keeps Dingen running in the background, unless
+    // that is switched off; Ctrl+Q quits.
+    window.connect_close_request(|window| {
+        if crate::background::keep_running() {
+            window.set_visible(false);
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    if crate::background::start_at_login() {
+        // The entry names this program as it is installed now.
+        crate::background::apply_start_at_login(true);
+    }
+    if show {
+        window.present();
+    }
     #[cfg(debug_assertions)]
     dev::run(&window);
 }

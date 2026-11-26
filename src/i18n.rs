@@ -357,6 +357,13 @@ const NL: &[(&str, &str)] = &[
     ("Two-step verification", "Tweestapsverificatie"),
     ("Two-step verification is on. Keep these recovery codes somewhere safe: each one works once, for when you do not have your phone. You see them only now.", "Tweestapsverificatie staat aan. Bewaar deze herstelcodes op een veilige plek: elke code werkt één keer, voor als je je telefoon niet bij je hebt. Je ziet ze alleen nu."),
     ("{n} new tasks in Today", "{n} nieuwe taken in Vandaag"),
+    ("In the background", "Op de achtergrond"),
+    ("Keep running when the window is closed", "Blijf draaien als het venster dicht is"),
+    ("Start when you sign in to the desktop", "Start bij het inloggen op de computer"),
+    (
+        "Dingen then keeps syncing and sends reminders without its window; opening it again brings the window back, Ctrl+Q quits.",
+        "Dingen blijft dan synchroniseren en stuurt herinneringen zonder venster; opnieuw openen brengt het venster terug, Ctrl+Q sluit af.",
+    ),
 ];
 
 fn dutch() -> bool {

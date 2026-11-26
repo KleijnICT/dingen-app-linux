@@ -1,5 +1,6 @@
 //! Dingen for Linux.
 
+mod background;
 mod edit;
 mod i18n;
 mod icons;
@@ -25,8 +26,9 @@ fn main() -> glib::ExitCode {
         .build();
     // `dingen dingen://task/<id>` (a link to a task) opens the task.
     app.connect_open(|app, files, _| {
-        if app.active_window().is_none() {
-            ui::build(app);
+        match app.windows().first() {
+            Some(window) => window.present(),
+            None => ui::build(app, true),
         }
         for file in files {
             if let Some(id) = ui::task_of_link(&file.uri()) {
@@ -34,13 +36,18 @@ fn main() -> glib::ExitCode {
             }
         }
     });
-    app.connect_activate(|app| {
-        // One window: a second launch brings it forward.
-        if let Some(window) = app.active_window() {
+    // `--background` (from the autostart entry) starts without the window.
+    let mut args: Vec<String> = std::env::args().collect();
+    let background = args.iter().any(|a| a == "--background");
+    args.retain(|a| a != "--background");
+    let first = std::cell::Cell::new(true);
+    app.connect_activate(move |app| {
+        // One window: a second launch brings it back, also from the background.
+        if let Some(window) = app.windows().first() {
             window.present();
             return;
         }
-        ui::build(app);
+        ui::build(app, !(background && first.replace(false)));
     });
     let quit = gio::SimpleAction::new("quit", None);
     let handle = app.clone();
@@ -50,5 +57,5 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("win.sync", &["<Control>r", "F5"]);
     app.set_accels_for_action("win.search", &["<Control>f"]);
     app.set_accels_for_action("win.settings", &["<Control>comma"]);
-    app.run()
+    app.run_with_args(&args)
 }

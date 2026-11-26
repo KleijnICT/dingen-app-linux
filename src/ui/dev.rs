@@ -19,7 +19,7 @@
 //! - `rightclick:#row:<id>` opens the menu of a right click
 //! - `wait:500` waits that many milliseconds more
 //! - `shot:name` saves a screenshot of the DINGENTEST monitor in `DINGEN_SHOTS`
-//! - `quit` closes the app
+//! - `close` closes the window (as the window manager would); `quit` quits
 
 use super::*;
 use glib::translate::IntoGlib;
@@ -322,6 +322,7 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 .status()
                 .map_err(|e| e.to_string())?;
         }
+        "close" => window.close(),
         "quit" => {
             if let Some(app) = window.application() {
                 app.quit();

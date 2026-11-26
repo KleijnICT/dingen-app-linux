@@ -84,6 +84,14 @@ As in the web app, plus a few for the desktop.
 | `Ctrl+R` or `F5`           | Sync now                                              |
 | `Ctrl+Q`                   | Quit                                                  |
 
+## In the background
+
+Closing the window keeps Dingen running: it syncs every minute and sends
+reminders. It also starts when you sign in to the desktop, without its
+window (an XDG autostart entry, `dingen --background`). Both can be switched
+off in Settings → General. Opening Dingen again brings the window back;
+`Ctrl+Q` quits.
+
 ## Links
 
 A task's link is `dingen://task/<id>` (its menu copies it). Opened from

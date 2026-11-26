@@ -40,5 +40,23 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     });
     reminders.append(&test);
     root.append(&reminders);
+
+    let background = group(tr("In the background"));
+    let keep = gtk::CheckButton::with_label(tr("Keep running when the window is closed"));
+    keep.add_css_class("quiet-check");
+    keep.set_widget_name("settings:keep-running");
+    keep.set_active(crate::background::keep_running());
+    keep.connect_toggled(|check| crate::background::set_keep_running(check.is_active()));
+    background.append(&keep);
+    let login = gtk::CheckButton::with_label(tr("Start when you sign in to the desktop"));
+    login.add_css_class("quiet-check");
+    login.set_widget_name("settings:start-at-login");
+    login.set_active(crate::background::start_at_login());
+    login.connect_toggled(|check| crate::background::apply_start_at_login(check.is_active()));
+    background.append(&login);
+    background.append(&hint(tr(
+        "Dingen then keeps syncing and sends reminders without its window; opening it again brings the window back, Ctrl+Q quits.",
+    )));
+    root.append(&background);
     root.upcast()
 }
