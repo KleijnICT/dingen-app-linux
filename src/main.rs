@@ -3,6 +3,7 @@
 mod edit;
 mod i18n;
 mod icons;
+mod layout;
 mod prefs;
 mod session;
 mod theme;

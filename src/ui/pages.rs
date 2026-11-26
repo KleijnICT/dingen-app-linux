@@ -1108,7 +1108,6 @@ impl Ui {
     }
 
     /// A new area, opened with its name to type.
-    #[allow(dead_code)] // The sidebar's New list (item 4).
     pub(super) fn add_area(self: &Rc<Self>) {
         let id = dingen_core::ids::ulid();
         let op = edit::new_area(&self.account.borrow(), &id);

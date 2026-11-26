@@ -11,7 +11,6 @@ use gtk::gdk;
 
 /// Where something can be dropped.
 #[derive(Clone)]
-#[allow(dead_code)] // Lists, projects and areas take drops in the sidebar (item 4).
 pub(super) enum Spot {
     /// On a task row of a group: before or after it.
     Row {

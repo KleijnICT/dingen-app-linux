@@ -72,6 +72,8 @@ As in the web app, plus a few for the desktop.
 | `Esc`                      | Close the panel, then clear the selection             |
 | `Backspace` / `Delete`     | Delete the selected task (several: asks first)        |
 | Click, `Ctrl`+click, `Shift`+click, double click | Select, add or remove one, select a range, open |
+| `[`                        | Fold the sidebar to a rail of icons, or unfold it     |
+| Arrows, `Home`, `End`, `Enter` on a pane's edge | Make the sidebar or panel narrower or wider; back to the default |
 | `Ctrl+R` or `F5`           | Sync now                                              |
 | `Ctrl+Q`                   | Quit                                                  |
 
@@ -80,7 +82,8 @@ As in the web app, plus a few for the desktop.
 - The replica: `~/.local/share/dingen/<server>-<user>.db`, one file per user
   per server. Signing out removes it.
 - Which server and account: `~/.config/dingen/session.json`.
-- Small choices remembered between runs (the sign-in server, the sidebar):
+- Small choices remembered between runs (the sign-in server, the sidebar's
+  width and fold, folded areas, the panel's width):
   `~/.config/dingen/prefs.json`.
 - The session token: the system keyring, never a file. Without a keyring the
   app works, and asks you to sign in again the next time.

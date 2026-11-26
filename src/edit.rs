@@ -275,7 +275,6 @@ pub fn new_project(account: &Account, id: &str, area: Option<&str>) -> Op {
 }
 
 /// A new area, untitled, after the last one.
-#[allow(dead_code)] // The sidebar's New list (item 4).
 pub fn new_area(account: &Account, id: &str) -> Op {
     let order = after_last(
         account

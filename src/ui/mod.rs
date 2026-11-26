@@ -75,6 +75,20 @@ struct Ui {
     status_dot: gtk::Box,
     status_label: gtk::Label,
     status_row: gtk::Box,
+    sidebar_box: gtk::Box,
+    sidebar_brand: gtk::Label,
+    sidebar_search: gtk::Button,
+    sidebar_fold: gtk::Button,
+    sidebar_grip: gtk::Box,
+    foot_row: gtk::Box,
+    new_list_slot: gtk::Box,
+    panel_box: gtk::Box,
+    /// The sidebar folded to a rail, its width and the panel's (per device).
+    rail: Cell<bool>,
+    sidebar_width: Cell<i32>,
+    panel_width: Cell<i32>,
+    /// Areas whose projects are folded away in the sidebar (per device).
+    collapsed_areas: RefCell<HashSet<String>>,
     crumb: gtk::Box,
     content: gtk::Box,
     content_scroll: gtk::ScrolledWindow,
@@ -469,9 +483,16 @@ pub fn build(app: &adw::Application) {
 
     // The sidebar.
     let sidebar_head = pane_head();
+    sidebar_head.add_css_class("sidebar-head");
     let brand = label("Dingen", &["pane-title"]);
     brand.set_hexpand(true);
     sidebar_head.append(&brand);
+    let sidebar_search = icon_button("search", tr("Search"), &palette);
+    sidebar_search.set_widget_name("sidebar:search");
+    sidebar_head.append(&sidebar_search);
+    let sidebar_fold = icon_button("panel-left-close", tr("Collapse sidebar"), &palette);
+    sidebar_fold.set_widget_name("sidebar:fold");
+    sidebar_head.append(&sidebar_fold);
     let sidebar_handle = gtk::WindowHandle::new();
     sidebar_handle.set_child(Some(&sidebar_head));
     let sidebar_list = column(2);
@@ -509,16 +530,19 @@ pub fn build(app: &adw::Application) {
     sheet.set_has_arrow(false);
     sheet.set_child(Some(&sheet_content));
     let settings = gtk::MenuButton::new();
-    settings.set_child(Some(&icon("settings", palette.get("muted"), 18)));
+    settings.set_child(Some(&icon("settings", palette.get("muted"), 16)));
     settings.set_tooltip_text(Some(tr("Settings")));
     settings.set_popover(Some(&sheet));
     settings.set_has_frame(false);
     settings.add_css_class("icon-button");
+    settings.set_widget_name("sidebar:settings");
 
     // The foot, like the web app's: its buttons, then the sync status with
     // the version of the app.
     let foot_row = row_box(8);
     foot_row.add_css_class("foot-row");
+    let new_list_slot = row_box(0);
+    foot_row.append(&new_list_slot);
     let foot_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     foot_spacer.set_hexpand(true);
     foot_row.append(&foot_spacer);
@@ -538,7 +562,15 @@ pub fn build(app: &adw::Application) {
     foot.append(&status_row);
     let sidebar = column(0);
     sidebar.add_css_class("sidebar");
-    sidebar.set_width_request(220);
+    let sidebar_width = crate::layout::stored(
+        crate::layout::SIDEBAR,
+        prefs::get("sidebarWidth").and_then(|v| v.as_i64()),
+    );
+    let panel_width = crate::layout::stored(
+        crate::layout::PANEL,
+        prefs::get("panelWidth").and_then(|v| v.as_i64()),
+    );
+    sidebar.set_width_request(sidebar_width);
     // Its labels take the room they get; the sidebar itself keeps its width.
     sidebar.set_hexpand(false);
     sidebar.append(&sidebar_handle);
@@ -593,19 +625,26 @@ pub fn build(app: &adw::Application) {
         .build();
     let panel_box = column(0);
     panel_box.add_css_class("panel");
-    panel_box.set_width_request(420);
+    panel_box.set_width_request(panel_width);
     panel_box.append(&panel_head);
     panel_box.append(&panel_scroll);
+    // Grips on the sidebar's right edge and the panel's left edge resize them.
+    let sidebar_grip = row_box(0);
+    let panel_grip = row_box(0);
+    let panel_row = row_box(0);
+    panel_row.append(&panel_grip);
+    panel_row.append(&panel_box);
     let panel = gtk::Revealer::builder()
         .transition_type(gtk::RevealerTransitionType::SlideLeft)
         .transition_duration(200)
-        .child(&panel_box)
+        .child(&panel_row)
         .build();
 
     panel.set_hexpand(false);
 
     let main = row_box(0);
     main.append(&sidebar);
+    main.append(&sidebar_grip);
     main.append(&content_pane);
     main.append(&panel);
 
@@ -639,6 +678,25 @@ pub fn build(app: &adw::Application) {
         status_dot,
         status_label,
         status_row,
+        sidebar_box: sidebar.clone(),
+        sidebar_brand: brand,
+        sidebar_search,
+        sidebar_fold,
+        sidebar_grip: sidebar_grip.clone(),
+        foot_row,
+        new_list_slot,
+        panel_box,
+        rail: Cell::new(prefs::get_bool("sidebarCollapsed")),
+        sidebar_width: Cell::new(sidebar_width),
+        panel_width: Cell::new(panel_width),
+        collapsed_areas: RefCell::new(
+            prefs::get("collapsedAreas")
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect(),
+        ),
         crumb,
         content,
         content_scroll,
@@ -668,6 +726,26 @@ pub fn build(app: &adw::Application) {
         #[cfg(debug_assertions)]
         developed: Cell::new(false),
     });
+
+    // The sidebar's own buttons.
+    let handle = ui.clone();
+    ui.sidebar_search.connect_clicked(move |_| handle.open_search());
+    let handle = ui.clone();
+    ui.sidebar_fold.connect_clicked(move |_| handle.toggle_rail());
+    let new_list_content = row_box(8);
+    new_list_content.append(&icon("list-plus", palette.get("muted"), 16));
+    new_list_content.append(&label(tr("New List"), &[]));
+    let handle = ui.clone();
+    let new_list = ui.sheet_button(
+        &new_list_content,
+        None,
+        &["foot-button"],
+        "sidebar:new-list",
+        move |popover| handle.new_list_sheet(popover),
+    );
+    ui.new_list_slot.append(&new_list);
+    ui.connect_grip(&sidebar_grip, crate::layout::Edge::Right);
+    ui.connect_grip(&panel_grip, crate::layout::Edge::Left);
 
     // Signing in.
     let handle = ui.clone();
@@ -744,7 +822,10 @@ pub fn build(app: &adw::Application) {
     theme.on_change(move || {
         let palette = handle.palette();
         sync_button.set_child(Some(&icon("refresh-cw", palette.get("muted"), 18)));
-        settings.set_child(Some(&icon("settings", palette.get("muted"), 18)));
+        handle
+            .sidebar_search
+            .set_child(Some(&icon("search", palette.get("muted"), 18)));
+        settings.set_child(Some(&icon("settings", palette.get("muted"), 16)));
         handle.render();
     });
 

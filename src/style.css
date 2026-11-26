@@ -580,3 +580,40 @@ button.tag-remove { padding: 0 0 0 2px; min-width: 0; min-height: 0; }
 /* Drag and drop. */
 .dragging { opacity: 0.35; }
 .drop-over { background: alpha(@dg_accent, 0.12); border-radius: 8px; }
+
+/* --- The sidebar: rail, folding, resizing, foot --- */
+.sidebar.rail .sidebar-list { padding: 12px 0; }
+button.nav-item.rail-item {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0 10px;
+}
+.rail-letter { font-size: 13px; font-weight: 700; min-width: 18px; }
+.sidebar .untitled { color: @dg_muted; }
+button.area-toggle { opacity: 0; }
+overlay:hover > button.area-toggle,
+button.area-toggle.closed,
+button.area-toggle:focus-visible { opacity: 1; }
+.resize-grip {
+  min-width: 5px;
+  margin: 0 -2px;
+  background: transparent;
+  transition: background 120ms;
+}
+.resize-grip:hover { background: alpha(@dg_fg, 0.12); }
+.resize-grip:focus-visible { background: @dg_accent; }
+menubutton.foot-button > button {
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: @dg_muted;
+  font-weight: 500;
+  background: none;
+  box-shadow: none;
+  min-height: 0;
+}
+menubutton.foot-button > button:hover,
+menubutton.foot-button > button:checked { background: alpha(@dg_fg, 0.05); color: @dg_fg; }
+.menu-strong { font-weight: 600; }
+.menu-hint { font-size: 11px; color: @dg_muted; }
+.sidebar-head { background: @dg_sidebar; }
