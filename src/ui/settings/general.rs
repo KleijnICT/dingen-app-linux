@@ -1,4 +1,4 @@
-//! The General tab (language, reminders on this device) and the Account tab.
+//! The General tab: language and appearance, reminders on this device.
 
 use super::super::*;
 use super::{group, hint};
@@ -12,6 +12,13 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
         "English, as the system is set."
     })));
     root.append(&language);
+    let appearance = group(tr("Appearance"));
+    appearance.append(&hint(tr(if ui.palette().from_omarchy {
+        "The colours of the Omarchy theme, following it when it changes."
+    } else {
+        "Light or dark, as the system is set."
+    })));
+    root.append(&appearance);
 
     let reminders = group(tr("Reminders"));
     let check = gtk::CheckButton::with_label(tr("Reminders on this device"));
@@ -33,34 +40,5 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     });
     reminders.append(&test);
     root.append(&reminders);
-    root.upcast()
-}
-
-pub(super) fn account(ui: &Rc<Ui>) -> gtk::Widget {
-    let root = column(24);
-    let who = group(tr("Account"));
-    if let Some(session) = ui.session.borrow().as_ref() {
-        who.append(&hint(
-            &tr("Signed in as {email} at {app}.")
-                .replace("{email}", &session.email)
-                .replace("{app}", &session.server),
-        ));
-    }
-    let sign_out = gtk::Button::with_label(tr("Sign out"));
-    sign_out.add_css_class("button-quiet");
-    sign_out.set_widget_name("settings:sign-out");
-    sign_out.set_halign(gtk::Align::Start);
-    let handle = ui.clone();
-    sign_out.connect_clicked(move |button| {
-        if let Some(dialog) = button
-            .ancestor(adw::Dialog::static_type())
-            .and_downcast::<adw::Dialog>()
-        {
-            dialog.close();
-        }
-        handle.send(Command::SignOut);
-    });
-    who.append(&sign_out);
-    root.append(&who);
     root.upcast()
 }

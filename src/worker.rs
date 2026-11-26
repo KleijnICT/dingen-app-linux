@@ -98,6 +98,8 @@ pub enum Event {
         message: Option<&'static str>,
     },
     Account(Box<Account>),
+    /// When each task's `when` was set (wall time, milliseconds), for "New in Today".
+    WhenSet(std::collections::HashMap<String, u64>),
     Status(Status),
 }
 
@@ -171,6 +173,9 @@ impl Worker {
 
     fn show_account(&self) {
         if let Some(Ok(account)) = self.replica.as_ref().map(Replica::account) {
+            if let Some(Ok(set)) = self.replica.as_ref().map(|r| r.field_set_at("task", "when")) {
+                self.send(Event::WhenSet(set));
+            }
             self.send(Event::Account(Box::new(account)));
         }
     }

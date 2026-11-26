@@ -5,6 +5,7 @@
 use super::*;
 
 mod about;
+mod account;
 mod calendars;
 mod general;
 mod tags;
@@ -131,7 +132,7 @@ impl Ui {
                     child = button.next_sibling();
                 }
                 let content = match id {
-                    "account" => general::account(&ui),
+                    "account" => account::tab(&ui),
                     "tags" => tags::tab(&ui),
                     "about" => about::tab(&ui),
                     "calendars" => calendars::tab(&ui),

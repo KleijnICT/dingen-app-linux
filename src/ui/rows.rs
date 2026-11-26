@@ -267,7 +267,19 @@ impl Ui {
             label(&task.title, &["task-title"])
         };
         title.set_ellipsize(pango::EllipsizeMode::End);
-        text.append(&title);
+        if self.fresh.borrow().contains(&task.id) && *self.page.borrow() == Page::Today {
+            // New in Today: a dot before the title.
+            let line = row_box(6);
+            let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+            dot.add_css_class("task-new-dot");
+            dot.set_valign(gtk::Align::Center);
+            dot.set_tooltip_text(Some(tr("New in Today")));
+            line.append(&dot);
+            line.append(&title);
+            text.append(&line);
+        } else {
+            text.append(&title);
+        }
         if let Some(place) = show_place.then(|| Self::place_of(account, task)).flatten() {
             let sub = label(&place, &["task-sub"]);
             sub.set_ellipsize(pango::EllipsizeMode::End);

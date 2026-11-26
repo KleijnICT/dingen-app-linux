@@ -151,6 +151,9 @@ impl Ui {
             self.content.append(&label(&sub, &["page-sub"]));
         }
         self.active_filters(account, name, area.as_deref(), tag.as_deref(), max);
+        if *page == Page::Today {
+            self.new_in_today(today, &base);
+        }
 
         let when = |when: When| Some(MoveTarget::When { when, daypart: None });
         match page {
@@ -471,6 +474,67 @@ impl Ui {
                 }
             }
         }
+    }
+
+    /// "New in Today": the tasks that arrived by themselves since the user
+    /// last said OK (`todaySeenOn`, on every device), with a dot each and a
+    /// banner; which ones is the core's rule (`today::new_in_today`).
+    fn new_in_today(self: &Rc<Self>, today: &str, tasks: &[&Task]) {
+        let seen = self
+            .me
+            .borrow()
+            .as_ref()
+            .and_then(|me| me["user"]["todaySeenOn"].as_str().map(str::to_string));
+        let set = self.when_set.borrow();
+        let set_on: HashMap<String, Option<String>> = tasks
+            .iter()
+            .map(|t| {
+                let day = set.get(&t.id).and_then(|ms| {
+                    glib::DateTime::from_unix_local((*ms / 1000) as i64)
+                        .ok()
+                        .and_then(|d| d.format("%Y-%m-%d").ok())
+                        .map(String::from)
+                });
+                (t.id.clone(), day)
+            })
+            .collect();
+        let owned: Vec<Task> = tasks.iter().map(|t| (*t).clone()).collect();
+        let fresh = dingen_core::today::new_in_today(&owned, &set_on, today, seen.as_deref());
+        *self.fresh.borrow_mut() = fresh.iter().cloned().collect();
+        if fresh.is_empty() || self.me.borrow().is_none() {
+            return;
+        }
+        let banner = row_box(10);
+        banner.add_css_class("notice-banner");
+        let dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        dot.add_css_class("task-new-dot");
+        dot.set_valign(gtk::Align::Center);
+        banner.append(&dot);
+        let text = if fresh.len() == 1 {
+            tr("1 new task in Today").to_string()
+        } else {
+            tr("{n} new tasks in Today").replace("{n}", &fresh.len().to_string())
+        };
+        let words = label(&text, &[]);
+        words.set_hexpand(true);
+        banner.append(&words);
+        let ok = chip(tr("OK"), false, true);
+        ok.set_widget_name("today-new:ok");
+        let (ui, day) = (self.clone(), today.to_string());
+        ok.connect_clicked(move |_| {
+            // Shown at once; the account remembers it for every device.
+            if let Some(me) = ui.me.borrow_mut().as_mut() {
+                me["user"]["todaySeenOn"] = serde_json::json!(day);
+            }
+            let (ui2, day2) = (ui.clone(), day.clone());
+            ui.rest(
+                move |api| api.today_seen(&day2).map(|_| serde_json::Value::Null),
+                move |_| ui2.load_me(),
+            );
+            ui.render();
+        });
+        banner.append(&ok);
+        self.content.append(&banner);
     }
 
     /// The filters that are on, as chips under the title; × turns one off.

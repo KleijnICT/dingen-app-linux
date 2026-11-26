@@ -151,6 +151,9 @@ struct Ui {
     /// The last appointments from the calendars, and when to ask again.
     calendar: RefCell<calendar::CalendarData>,
     calendar_due: Cell<Option<std::time::Instant>>,
+    /// When each task's `when` was set, and the tasks new in Today now.
+    when_set: RefCell<HashMap<String, u64>>,
+    fresh: RefCell<HashSet<String>>,
     /// The tag filter of the page on screen.
     tag_filter: RefCell<Option<String>>,
     /// What the page's filter button offers.
@@ -192,6 +195,7 @@ impl Ui {
                 self.signin.show_code(message);
                 self.stack.set_visible_child_name("signin");
             }
+            Event::WhenSet(set) => *self.when_set.borrow_mut() = set,
             Event::Rest { id, result } => {
                 let answer = self.rest_waiting.borrow_mut().remove(&id);
                 if let Some(answer) = answer {
@@ -204,6 +208,7 @@ impl Ui {
                 self.signin.password.set_text("");
                 *self.session.borrow_mut() = Some(session);
                 self.start_calendar();
+                self.load_me();
                 *self.account.borrow_mut() = Account::default();
                 *self.page.borrow_mut() = Page::Today;
                 *self.open_task.borrow_mut() = None;
@@ -514,6 +519,25 @@ impl Ui {
         *self.focus_next.borrow_mut() = Some("edit:title".into());
         self.write(vec![op]);
         self.render();
+    }
+}
+
+impl Ui {
+    /// Who is signed in, fresh from the server: `todaySeenOn`, administrator.
+    pub(super) fn load_me(self: &Rc<Self>) {
+        let ui = self.clone();
+        self.rest(
+            |api| api.me_full(),
+            move |result| {
+                if let Ok(me) = result {
+                    let changed = ui.me.borrow().as_ref() != Some(&me);
+                    *ui.me.borrow_mut() = Some(me);
+                    if changed {
+                        ui.render();
+                    }
+                }
+            },
+        );
     }
 }
 
@@ -844,6 +868,8 @@ pub fn build(app: &adw::Application) {
         review_open: Cell::new(false),
         calendar: RefCell::new(Default::default()),
         calendar_due: Cell::new(None),
+        when_set: RefCell::new(HashMap::new()),
+        fresh: RefCell::new(HashSet::new()),
         tag_filter: RefCell::new(None),
         page_filters: RefCell::new(Default::default()),
         focus: Cell::new(prefs::get_bool("focusMode")),
@@ -938,6 +964,7 @@ pub fn build(app: &adw::Application) {
         if window.is_active() && handle.session.borrow().is_some() {
             handle.send(Command::Sync);
             handle.fetch_calendar(true);
+            handle.load_me();
         }
     });
 

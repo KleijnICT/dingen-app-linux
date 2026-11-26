@@ -719,3 +719,7 @@ box.swatch-indigo { background: @dg_area_indigo; }
 box.swatch-purple { background: @dg_area_purple; }
 box.swatch-pink { background: @dg_area_pink; }
 .calendar-card { padding: 12px; border: 1px solid @dg_line; border-radius: 8px; background: @dg_surface; }
+.two-step-key, .recovery-codes { font-family: monospace; font-size: 15px; }
+.recovery-codes { padding: 8px 12px; background: @dg_surface; border-radius: 8px; }
+.task-new-dot { min-width: 7px; min-height: 7px; border-radius: 999px; background: @dg_accent; }
+.notice-banner { padding: 8px 12px; margin: 0 0 12px 0; border-radius: 8px; background: alpha(@dg_accent, 0.1); font-size: 13px; }

@@ -48,6 +48,8 @@ const DINGEN_LIGHT: &[(&str, &str)] = &[
     ("area_indigo", "#5b5bd6"),
     ("area_purple", "#9a52d0"),
     ("area_pink", "#dc4f93"),
+    ("qr_dark", "#1c1c1e"),
+    ("qr_light", "#ffffff"),
 ];
 
 const DINGEN_DARK: &[(&str, &str)] = &[
@@ -78,6 +80,8 @@ const DINGEN_DARK: &[(&str, &str)] = &[
     ("area_indigo", "#8484f0"),
     ("area_purple", "#b98af0"),
     ("area_pink", "#f272ae"),
+    ("qr_dark", "#1c1c1e"),
+    ("qr_light", "#ffffff"),
 ];
 
 fn rgb(hex: &str) -> Option<[f64; 3]> {
@@ -220,6 +224,9 @@ impl Palette {
             ("area_indigo", or(&["bright_blue"], &blue)),
             ("area_purple", magenta.clone()),
             ("area_pink", or(&["bright_magenta", "bright_red"], &magenta)),
+            // A QR code stays dark on light, whatever the theme, so it scans.
+            ("qr_dark", "#1c1c1e".to_string()),
+            ("qr_light", "#ffffff".to_string()),
             ("red", red),
             ("accent", accent),
             ("bg", bg),

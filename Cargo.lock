@@ -138,13 +138,14 @@ dependencies = [
  "dingen-core",
  "gtk4",
  "libadwaita",
+ "qrcode",
  "serde_json",
 ]
 
 [[package]]
 name = "dingen-core"
 version = "0.1.0"
-source = "git+https://github.com/KleijnICT/dingen-app-tui?branch=develop#608a156e194af78a6d8a3054b5a7784479b225f0"
+source = "git+https://github.com/KleijnICT/dingen-app-tui?branch=develop#cadfe95fc2ce863f9c64316f406931015e197b06"
 dependencies = [
  "getrandom 0.2.17",
  "rusqlite",
@@ -893,6 +894,12 @@ checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "qrcode"
+version = "0.14.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d68782463e408eb1e668cf6152704bd856c78c5b6417adaee3203d8f4c1fc9ec"
 
 [[package]]
 name = "quote"

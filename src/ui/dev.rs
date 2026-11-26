@@ -292,6 +292,27 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 adjustment.set_value(adjustment.upper());
             }
         }
+        "print" => {
+            let widget = named(rest)?;
+            let text = widget
+                .downcast_ref::<gtk::Label>()
+                .map(|l| l.text().to_string())
+                .unwrap_or_default();
+            eprintln!("dev: print {rest} {text}");
+        }
+        "fillcmd" => {
+            // A field filled with what a command prints (a code worked out outside).
+            let (name, command) = rest.split_once('=').ok_or("fillcmd:<widget>=<command>")?;
+            let output = std::process::Command::new("sh")
+                .args(["-c", command])
+                .output()
+                .map_err(|e| e.to_string())?;
+            let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            named(name)?
+                .dynamic_cast_ref::<gtk::Editable>()
+                .ok_or("not a text field")?
+                .set_text(&text);
+        }
         "wait" => return Ok(rest.parse().ok()),
         "shot" => {
             let dir = std::env::var("DINGEN_SHOTS").unwrap_or_else(|_| ".".into());
