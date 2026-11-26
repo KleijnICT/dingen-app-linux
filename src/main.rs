@@ -8,7 +8,6 @@ mod linkify;
 mod lists;
 mod prefs;
 mod reminders;
-mod search;
 mod session;
 mod theme;
 mod ui;

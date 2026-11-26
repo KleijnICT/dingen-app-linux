@@ -684,7 +684,7 @@ impl Ui {
         }
         let (ui, id, current) = (self.clone(), task.id.clone(), task.duration);
         let save = move |entry: &gtk::Entry| {
-            let Some(minutes) = edit::parse_duration(&entry.text()) else {
+            let Some(minutes) = dingen_core::misc::parse_duration(&entry.text()) else {
                 return;
             };
             if Some(minutes) != current {

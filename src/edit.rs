@@ -24,6 +24,8 @@ pub enum Op {
         id: String,
         fields: Obj,
     },
+    /// A write the core worked out already.
+    Write(Write),
     /// Fields of an existing entity, as they are.
     Change {
         entity_type: &'static str,
@@ -63,6 +65,7 @@ pub fn writes(
 ) -> Vec<Write> {
     match op {
         Op::Act(action) => actions::perform(account, today, now, action, new_id),
+        Op::Write(write) => vec![write.clone()],
         Op::Create {
             entity_type,
             id,
@@ -102,16 +105,6 @@ fn after_last<'a>(orders: impl Iterator<Item = &'a str>) -> String {
 
 // --- Dates ---
 
-/// The Monday of next week; on a Monday the one a week later, on a Sunday tomorrow.
-pub fn next_week(today: &str) -> String {
-    let weekday = dates::weekday(today).unwrap_or(1);
-    let days = match (8 - weekday) % 7 {
-        0 => 7,
-        n => n,
-    };
-    dates::add_days(today, days).unwrap_or_else(|| today.to_string())
-}
-
 /// The When choices of the picker, in order: (key, when, keeps the picker open).
 /// Projects have no Inbox; for a task a date keeps it open for a daypart.
 pub fn when_choices(today: &str, for_project: bool) -> Vec<(&'static str, When, bool)> {
@@ -124,7 +117,11 @@ pub fn when_choices(today: &str, for_project: bool) -> Vec<(&'static str, When, 
     choices.extend([
         ("Today", When::Date(today.to_string()), stay),
         ("Tomorrow", When::Date(tomorrow), stay),
-        ("Next week", When::Date(next_week(today)), stay),
+        (
+            "Next week",
+            When::Date(dingen_core::today::next_week(today)),
+            stay,
+        ),
         ("Anytime", When::Anytime, false),
         ("Someday", When::Someday, false),
     ]);
@@ -149,59 +146,6 @@ pub fn when_fields(when: &When, daypart: Option<&str>) -> Value {
 // --- Durations ---
 
 pub const DURATION_CHOICES: [i64; 5] = [5, 15, 30, 60, 120];
-const MAX_DURATION: i64 = 1440;
-
-/// A typed duration in minutes: `45`, `45m`, `1u30`, `1h30`, `2u`, `1:30`,
-/// `1,5u`. None when it is not one.
-pub fn parse_duration(input: &str) -> Option<i64> {
-    let text: String = input
-        .trim()
-        .to_lowercase()
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect::<String>()
-        .replacen(',', ".", 1);
-    if text.is_empty() {
-        return None;
-    }
-    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
-    let minutes: f64 = if let Some(n) = text
-        .strip_suffix("min")
-        .or_else(|| text.strip_suffix('m'))
-        .filter(|n| digits(n))
-        .or(Some(text.as_str()).filter(|n| digits(n)))
-    {
-        n.parse().ok()?
-    } else if let Some((h, m)) = text.split_once(':') {
-        if !digits(h) || !digits(m) || m.len() > 2 {
-            return None;
-        }
-        h.parse::<f64>().ok()? * 60.0 + m.parse::<f64>().ok()?
-    } else {
-        let at = text.find(['u', 'h'])?;
-        let (hours, rest) = (&text[..at], &text[at + 1..]);
-        let valid_hours = {
-            let mut parts = hours.splitn(2, '.');
-            let whole = parts.next().unwrap_or("");
-            digits(whole) && parts.next().is_none_or(digits)
-        };
-        if !valid_hours {
-            return None;
-        }
-        let rest = rest.strip_suffix('m').unwrap_or(rest);
-        let extra = if rest.is_empty() {
-            0.0
-        } else if digits(rest) && rest.len() <= 2 {
-            rest.parse().ok()?
-        } else {
-            return None;
-        };
-        hours.parse::<f64>().ok()? * 60.0 + extra
-    };
-    let rounded = minutes.round() as i64;
-    (1..=MAX_DURATION).contains(&rounded).then_some(rounded)
-}
-
 // --- New things ---
 
 /// Where a new task goes.
@@ -362,53 +306,26 @@ pub fn tag_for_name(account: &Account, typed: &str, new_id: &str) -> Option<(Str
     Some((new_id.to_string(), Some(create)))
 }
 
-/// A new name for a tag, or why it cannot have it: blank, or another live
-/// tag has that name.
+/// A new name for a tag, or why it cannot have it (`empty`, `taken`), by
+/// the core's `tag_tree::name_issue`. A tag whose space is not known counts
+/// as being in every space.
 pub fn rename_tag(account: &Account, tag: &str, typed: &str) -> Result<Option<Op>, &'static str> {
+    let spaces = dingen_core::tag_tree::Spaces::new();
+    let target = (!tag.is_empty()).then_some(tag);
+    if let Some(issue) = dingen_core::tag_tree::name_issue(&account.tags, target, typed, &spaces) {
+        return Err(issue);
+    }
     let title = misc::normalize_tag(typed);
-    if title.is_empty() {
-        return Err("empty");
-    }
-    if account
-        .tags
-        .iter()
-        .any(|t| !t.deleted && t.id != tag && misc::same_tag(&t.title, &title))
-    {
-        return Err("taken");
-    }
     let current = account.tag(tag).map(|t| t.title.as_str());
     Ok((current != Some(title.as_str())).then(|| change("tag", tag, json!({ "title": title }))))
 }
 
-/// Deletes a tag: it comes off every task and project that has it (they
-/// stay), its children move to the top level, then the tag goes.
+/// Deleting a tag (the core's `tag_tree::delete_tag`).
 pub fn delete_tag(account: &Account, tag: &str) -> Vec<Op> {
-    let mut ops = vec![];
-    for task in account
-        .tasks
-        .iter()
-        .filter(|t| t.tag_ids.iter().any(|t| t == tag))
-    {
-        let ids: Vec<&String> = task.tag_ids.iter().filter(|t| *t != tag).collect();
-        ops.push(change("task", &task.id, json!({ "tagIds": ids })));
-    }
-    for project in account
-        .projects
-        .iter()
-        .filter(|p| p.tag_ids.iter().any(|t| t == tag))
-    {
-        let ids: Vec<&String> = project.tag_ids.iter().filter(|t| *t != tag).collect();
-        ops.push(change("project", &project.id, json!({ "tagIds": ids })));
-    }
-    for child in account
-        .tags
-        .iter()
-        .filter(|t| !t.deleted && t.parent_id.as_deref() == Some(tag))
-    {
-        ops.push(change("tag", &child.id, json!({ "parentId": null })));
-    }
-    ops.push(change("tag", tag, json!({ "deleted": true })));
-    ops
+    dingen_core::tag_tree::delete_tag(&account.tasks, &account.projects, &account.tags, tag)
+        .into_iter()
+        .map(Op::Write)
+        .collect()
 }
 
 // --- The checklist ---
@@ -774,13 +691,6 @@ mod tests {
     }
 
     #[test]
-    fn next_week_is_the_coming_monday() {
-        assert_eq!(next_week("2026-11-26"), "2026-11-30"); // Thursday
-        assert_eq!(next_week("2026-11-30"), "2026-12-07"); // Monday
-        assert_eq!(next_week("2026-11-29"), "2026-11-30"); // Sunday
-    }
-
-    #[test]
     fn today_choice_covers_overdue_dates() {
         let today = When::Date(TODAY.into());
         assert!(when_active(&today, &When::Date("2026-11-20".into()), TODAY));
@@ -788,28 +698,6 @@ mod tests {
         assert!(when_active(&When::Someday, &When::Someday, TODAY));
         assert_eq!(when_choices(TODAY, true).len(), 5);
         assert_eq!(when_choices(TODAY, false)[0].0, "Inbox");
-    }
-
-    #[test]
-    fn reads_durations_like_the_web_app() {
-        for (text, minutes) in [
-            ("45", Some(45)),
-            ("45m", Some(45)),
-            ("45 min", Some(45)),
-            ("1u30", Some(90)),
-            ("1h30", Some(90)),
-            ("1H30m", Some(90)),
-            ("2u", Some(120)),
-            ("1:30", Some(90)),
-            ("1,5u", Some(90)),
-            ("0", None),
-            ("", None),
-            ("1441", None),
-            ("abc", None),
-            ("1:300", None),
-        ] {
-            assert_eq!(parse_duration(text), minutes, "{text}");
-        }
     }
 
     #[test]

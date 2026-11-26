@@ -25,23 +25,17 @@ Each says what the client does now and where that came from.
 4. **Deleting a heading.** Its tasks stay in the project without a heading,
    then the heading is deleted (web app `ProjectPage.tsx`). The spec does not
    say.
-5. **Deleting a tag.** It comes off every task and project that has it, the
-   tags directly under it move to the top level, then the tag is deleted
-   (web app `tagTree.ts`). These are plain changes: a repeat template does
-   not follow.
-6. **Renaming a tag to a name another tag has** is refused in the client
-   (web app `nameIssue`); the server's own rule for tag titles (§9.2) only
-   normalises.
-7. **Moving a project to another area** writes `areaId` and an `order` at the
+5. **Moving a project to another area** writes `areaId` and an `order` at the
    end of that area, without `spaceId` (web app `ProjectPage.tsx`); in a
    shared space this may need the move rules of §6.4.
 
-## Search and reminders
+## Reminders
 
-8. **Search** follows the web app (`search.ts`): areas, open projects and
-   open tasks whose title (or a task's notes) holds every word, ignoring case
-   and accents; title matches first, at most 30. The spec has no rule.
-9. **Missed reminders.** The spec pins the moment (conformance `reminders`),
+6. **Missed reminders.** The spec pins the moment (conformance `reminders`),
    not what a device does with moments it missed while it was not running.
    This client shows those of the last ten minutes after a start and lets
    older ones go.
+
+Settled by conformance version 2 and no longer gaps: deleting a tag and the
+names a tag may have (`tag-tree`), search (`search`), Today's dayparts and
+"Next week" (`today`), reading a typed duration (`duration`, `parse`).

@@ -593,14 +593,13 @@ impl Ui {
         let refresh = |ui: &Rc<Ui>| ui.dirty.set(true);
         if !filters.areas.is_empty() {
             let current = self.today_area(&account);
-            let mut choices: Vec<Choice> =
-                vec![(tr("All").to_string(), current.is_none(), {
-                    let ui = self.clone();
-                    Rc::new(move || {
-                        prefs::set("todayArea", serde_json::Value::Null);
-                        refresh(&ui);
-                    })
-                })];
+            let mut choices: Vec<Choice> = vec![(tr("All").to_string(), current.is_none(), {
+                let ui = self.clone();
+                Rc::new(move || {
+                    prefs::set("todayArea", serde_json::Value::Null);
+                    refresh(&ui);
+                })
+            })];
             for (id, title) in &filters.areas {
                 let (ui, id2, active) = (self.clone(), id.clone(), current.as_deref() == Some(id.as_str()));
                 choices.push((
@@ -623,14 +622,13 @@ impl Ui {
         }
         let current_tag = self.active_tag(&account);
         if !filters.tags.is_empty() || current_tag.is_some() {
-            let mut choices: Vec<Choice> =
-                vec![(tr("All").to_string(), current_tag.is_none(), {
-                    let ui = self.clone();
-                    Rc::new(move || {
-                        *ui.tag_filter.borrow_mut() = None;
-                        refresh(&ui);
-                    })
-                })];
+            let mut choices: Vec<Choice> = vec![(tr("All").to_string(), current_tag.is_none(), {
+                let ui = self.clone();
+                Rc::new(move || {
+                    *ui.tag_filter.borrow_mut() = None;
+                    refresh(&ui);
+                })
+            })];
             for (id, title) in &filters.tags {
                 let (ui, id2, active) = (
                     self.clone(),

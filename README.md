@@ -20,8 +20,11 @@ The core (storage, sync and logic) is the `dingen-core` crate from
 [dingen-app-tui](https://github.com/KleijnICT/dingen-app-tui), used as a git
 dependency. Core changes go there, not here.
 
-The core passes **version 1** of the conformance test set (sync protocol 4);
-its tests run in that repository.
+The core passes **version 2** of the conformance test set (sync protocol 4):
+all 616 cases in 17 suites. Its tests run in that repository. The shared
+logic of the set (views, actions, repeats, review, Today, the tag tree,
+search, durations, reminders) comes from the core; the app adds none of its
+own.
 
 ## Building
 
@@ -120,8 +123,10 @@ The list icons are Dingen's own; the area icons are from
 
 ## Rules
 
-- The client talks to the server only through the sync protocol (version 4)
-  and signs in with a token. There is no separate REST API.
+- Data goes only through the sync protocol. Signing in, account, settings,
+  calendars, agents, activity, administration, export and import use the
+  endpoints documented in `spec/` (protocol.md §10–11 and api.md), and no
+  others.
 - Behaviour is defined by the spec and the conformance test set in the main
   repository (`spec/protocol.md`, `spec/entities.md`,
   `spec/conformance/*.json`). Do not translate the TypeScript code by hand:

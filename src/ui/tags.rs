@@ -7,49 +7,12 @@ use super::*;
 use crate::edit;
 use serde_json::json;
 
-/// Tags as a tree: each with its depth, parents before their children.
+/// Tags as a tree (the core's `tag_tree::tree`): each with its depth.
 fn tree(account: &Account) -> Vec<(dingen_core::model::Tag, usize)> {
-    let mut tags: Vec<_> = account.tags.iter().filter(|t| !t.deleted).cloned().collect();
-    tags.sort_by(|a, b| dingen_core::order::compare((&a.order, &a.id), (&b.order, &b.id)));
-    let live: HashSet<String> = tags.iter().map(|t| t.id.clone()).collect();
-    fn walk(
-        tags: &[dingen_core::model::Tag],
-        parent: Option<&str>,
-        depth: usize,
-        live: &HashSet<String>,
-        out: &mut Vec<(dingen_core::model::Tag, usize)>,
-    ) {
-        for tag in tags {
-            // A tag whose parent is gone counts as a top-level one.
-            let own = tag.parent_id.as_deref().filter(|p| live.contains(*p));
-            if own == parent && depth < 8 {
-                out.push((tag.clone(), depth));
-                walk(tags, Some(&tag.id), depth + 1, live, out);
-            }
-        }
-    }
-    let mut out = vec![];
-    walk(&tags, None, 0, &live, &mut out);
-    out
-}
-
-/// The tag and every tag under it.
-fn descendants(account: &Account, id: &str) -> HashSet<String> {
-    let mut out: HashSet<String> = [id.to_string()].into();
-    loop {
-        let more: Vec<String> = account
-            .tags
-            .iter()
-            .filter(|t| {
-                !t.deleted && t.parent_id.as_ref().is_some_and(|p| out.contains(p)) && !out.contains(&t.id)
-            })
-            .map(|t| t.id.clone())
-            .collect();
-        if more.is_empty() {
-            return out;
-        }
-        out.extend(more);
-    }
+    dingen_core::tag_tree::tree(&account.tags)
+        .into_iter()
+        .filter_map(|(id, depth)| account.tag(&id).cloned().map(|t| (t, depth)))
+        .collect()
 }
 
 impl Ui {
@@ -122,16 +85,7 @@ fn fill_tags(ui: &Rc<Ui>, body: &gtk::Box, message: Option<String>) {
         body.append(&hint);
         return;
     }
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    for task in account
-        .tasks
-        .iter()
-        .filter(|t| !t.deleted && t.is_open() && !t.is_template())
-    {
-        for id in task.tag_ids.iter().collect::<HashSet<_>>() {
-            *counts.entry(id.as_str()).or_default() += 1;
-        }
-    }
+    let counts = dingen_core::tag_tree::open_task_counts(&account.tasks);
     let list = column(0);
     for (tag, depth) in tags {
         let row = row_box(6);
@@ -169,7 +123,7 @@ fn fill_tags(ui: &Rc<Ui>, body: &gtk::Box, message: Option<String>) {
         focus.connect_leave(move |_| rename(&field));
         entry.add_controller(focus);
         row.append(&entry);
-        let count = counts.get(tag.id.as_str()).copied().unwrap_or(0);
+        let count = counts.get(&tag.id).copied().unwrap_or(0);
         let number = label(&count.to_string(), &["nav-count"]);
         number.set_tooltip_text(Some(
             &tr("Open tasks: {count}").replace("{count}", &count.to_string()),
@@ -180,16 +134,14 @@ fn fill_tags(ui: &Rc<Ui>, body: &gtk::Box, message: Option<String>) {
         let (ui2, id, refill2) = (ui.clone(), tag.id.clone(), refill.clone());
         let move_under = MenuItem::panel("Move under…", "corner-down-right", move |popover| {
             let account = ui2.account.borrow().clone();
-            let blocked = descendants(&account, &id);
             let current = account.tag(&id).and_then(|t| t.parent_id.clone());
             let list = column(0);
             list.add_css_class("move-list");
             let mut choices = vec![(None, tr("Top level").to_string())];
             choices.extend(
-                tree(&account)
+                dingen_core::tag_tree::valid_parents(&account.tags, &id, &Default::default())
                     .into_iter()
-                    .filter(|(t, _)| !blocked.contains(&t.id))
-                    .map(|(t, _)| (Some(t.id.clone()), t.title.clone())),
+                    .filter_map(|(tag, _)| account.tag(&tag).map(|t| (Some(t.id.clone()), t.title.clone()))),
             );
             for (parent, name) in choices {
                 let button = gtk::Button::with_label(&name);

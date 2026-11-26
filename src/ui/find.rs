@@ -4,7 +4,7 @@
 
 use super::sheets::title_or;
 use super::*;
-use crate::search::{self, Hit};
+use dingen_core::search::{self, Hit};
 
 /// The page that shows a task: its project, its area, or the first list it is in.
 pub(super) fn page_of_task(account: &Account, today: &str, id: &str) -> Page {
