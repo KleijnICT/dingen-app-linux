@@ -26,6 +26,7 @@ use std::sync::mpsc::Sender;
 mod dev;
 mod find;
 mod keys;
+mod listpages;
 mod notify;
 mod pages;
 mod panel;
@@ -77,6 +78,8 @@ struct Ui {
     status_dot: gtk::Box,
     status_label: gtk::Label,
     status_row: gtk::Box,
+    notice_row: gtk::Box,
+    notice_text: gtk::Label,
     sidebar_box: gtk::Box,
     sidebar_brand: gtk::Label,
     sidebar_search: gtk::Button,
@@ -129,6 +132,14 @@ struct Ui {
     /// Open sheets; while there are any, drawing waits (`dirty`).
     sheets_open: Cell<u32>,
     dirty: Cell<bool>,
+    /// A task to open once the replica has it (from a link at start-up).
+    link_task: RefCell<Option<String>>,
+    /// The tag filter of the page on screen.
+    tag_filter: RefCell<Option<String>>,
+    /// What the page's filter button offers.
+    page_filters: RefCell<listpages::PageFilters>,
+    /// Focus mode on Today (per device).
+    focus: Cell<bool>,
     /// The toolbar asks before deleting several tasks.
     asking_delete: Cell<bool>,
     /// A task was converted: its project (the one not in this set) opens.
@@ -164,6 +175,8 @@ impl Ui {
                 self.signin.show_code(message);
                 self.stack.set_visible_child_name("signin");
             }
+            Event::ServerStatus { server, status } => self.signin.show_status(&server, status),
+            Event::Forgot { message } => self.signin.show_forgot(message),
             Event::SignedIn { session, notice } => {
                 self.signin.password.set_text("");
                 self.account_label
@@ -174,9 +187,9 @@ impl Ui {
                 *self.open_task.borrow_mut() = None;
                 self.stack.set_visible_child_name("main");
                 self.render();
-                if let Some(notice) = notice {
-                    self.status_label.set_text(tr(notice));
-                }
+                // A notice from signing in stays until it is dismissed.
+                self.notice_text.set_text(notice.as_deref().unwrap_or_default());
+                self.notice_row.set_visible(notice.is_some());
             }
             Event::Account(account) => {
                 // Something made here is there once the worker has it.
@@ -205,6 +218,11 @@ impl Ui {
                 #[cfg(debug_assertions)]
                 if !self.developed.replace(true) {
                     self.open_for_development();
+                }
+                let linked = self.link_task.borrow().clone();
+                if let Some(id) = linked.filter(|id| self.account.borrow().task(id).is_some()) {
+                    *self.link_task.borrow_mut() = None;
+                    return self.show_task(&id);
                 }
                 let duplicated = self.duplicate_from.borrow_mut().take();
                 if let Some(before) = duplicated {
@@ -306,6 +324,7 @@ impl Ui {
         *self.page.borrow_mut() = page;
         self.close_panel();
         self.selection.borrow_mut().clear();
+        *self.tag_filter.borrow_mut() = None;
         self.render();
         self.content_scroll.vadjustment().set_value(0.0);
     }
@@ -341,6 +360,7 @@ impl Ui {
             .borrow_mut()
             .retain(|id| account.task(id).is_some_and(|t| !t.deleted));
         let containers = views::containers(&account);
+        *self.page_filters.borrow_mut() = Default::default();
         self.render_sidebar(&account, &containers, &today);
         self.render_content(&account, &containers, &today);
         self.render_panel(&account, &today);
@@ -450,7 +470,9 @@ impl Ui {
     fn new_task_in(self: &Rc<Self>, place: Place) {
         self.close_panel();
         let id = dingen_core::ids::ulid();
-        let op = crate::edit::new_task(&self.account.borrow(), &today(), &id, &place, None);
+        // A new task carries the tag the page is filtered on.
+        let tag = self.active_tag(&self.account.borrow());
+        let op = crate::edit::new_task(&self.account.borrow(), &today(), &id, &place, tag.as_deref());
         *self.pending.borrow_mut() = Some(id.clone());
         *self.open_task.borrow_mut() = Some(id.clone());
         *self.selection.borrow_mut() = vec![id.clone()];
@@ -474,6 +496,17 @@ fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
         child = widget.next_sibling();
     }
     None
+}
+
+/// The link to a task: `dingen://task/<id>`.
+pub fn task_link(id: &str) -> String {
+    format!("dingen://task/{id}")
+}
+
+/// The task a link names.
+pub fn task_of_link(uri: &str) -> Option<String> {
+    let id = uri.strip_prefix("dingen://task/")?.trim_end_matches('/');
+    dingen_core::ids::is_ulid(id).then(|| id.to_string())
 }
 
 /// Builds the window and starts the worker.
@@ -574,8 +607,23 @@ pub fn build(app: &adw::Application) {
     version.set_xalign(1.0);
     version.set_hexpand(true);
     status_row.append(&version);
+    let notice_row = row_box(6);
+    notice_row.add_css_class("foot-notice");
+    let notice_text = label("", &[]);
+    notice_text.set_wrap(true);
+    notice_text.set_hexpand(true);
+    notice_text.set_max_width_chars(24);
+    notice_row.append(&notice_text);
+    let dismiss = icon_button("x", tr("Close"), &palette);
+    dismiss.add_css_class("small");
+    dismiss.set_valign(gtk::Align::Start);
+    let shown = notice_row.clone();
+    dismiss.connect_clicked(move |_| shown.set_visible(false));
+    notice_row.append(&dismiss);
+    notice_row.set_visible(false);
     let foot = column(8);
     foot.add_css_class("sidebar-foot");
+    foot.append(&notice_row);
     foot.append(&foot_row);
     foot.append(&status_row);
     let sidebar = column(0);
@@ -696,6 +744,8 @@ pub fn build(app: &adw::Application) {
         status_dot,
         status_label,
         status_row,
+        notice_row,
+        notice_text,
         sidebar_box: sidebar.clone(),
         sidebar_brand: brand,
         sidebar_search,
@@ -740,6 +790,10 @@ pub fn build(app: &adw::Application) {
         sheets_open: Cell::new(0),
         dirty: Cell::new(false),
         asking_delete: Cell::new(false),
+        link_task: RefCell::new(None),
+        tag_filter: RefCell::new(None),
+        page_filters: RefCell::new(Default::default()),
+        focus: Cell::new(prefs::get_bool("focusMode")),
         convert_from: RefCell::new(None),
         duplicate_from: RefCell::new(None),
         #[cfg(debug_assertions)]
@@ -862,4 +916,17 @@ pub fn build(app: &adw::Application) {
     window.present();
     #[cfg(debug_assertions)]
     dev::run(&window);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn links_name_a_task() {
+        let id = "01M8BQ9FJX4DDRPHRFBNBM9B33";
+        assert_eq!(task_of_link(&task_link(id)).as_deref(), Some(id));
+        assert_eq!(task_of_link("dingen://task/not-an-id"), None);
+        assert_eq!(task_of_link("https://example.com"), None);
+    }
 }

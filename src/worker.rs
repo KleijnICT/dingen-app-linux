@@ -24,6 +24,23 @@ pub enum Command {
     TwoStep {
         code: String,
     },
+    /// What a server offers on its sign-in screen.
+    Status {
+        server: String,
+    },
+    /// Makes an account (with an invitation's secret) and signs in.
+    Register {
+        server: String,
+        email: String,
+        password: String,
+        invite: Option<String>,
+    },
+    /// Asks for a reset link by mail.
+    Forgot {
+        server: String,
+        email: String,
+        language: String,
+    },
     Sync,
     /// Local edits: each operation is written against the account as the
     /// ones before it left it. `today` is the user's local date.
@@ -56,7 +73,16 @@ pub enum Event {
     },
     SignedIn {
         session: Session,
-        notice: Option<&'static str>,
+        notice: Option<String>,
+    },
+    /// The status of a server, or `None` when it cannot be reached.
+    ServerStatus {
+        server: String,
+        status: Option<dingen_core::rest::Status>,
+    },
+    /// The answer to Forgot: `None` when the link is on its way.
+    Forgot {
+        message: Option<&'static str>,
     },
     Account(Box<Account>),
     Status(Status),
@@ -76,16 +102,40 @@ struct Worker {
 fn sign_in_message(error: &ApiError) -> &'static str {
     match error {
         ApiError::Refused { error, .. } => match error.as_str() {
-            "invalid_credentials" | "invalid_body" => "Wrong email address or password.",
-            "account_blocked" => "This account is blocked.",
-            "too_many_attempts" => "Too many attempts. Try again in a while.",
-            "invalid_code" => "Wrong code.",
-            "challenge_expired" => "The code took too long. Sign in again.",
+            "invalid_credentials" => "Email address or password is incorrect.",
+            "invalid_body" => "Check the email address and use a password of at least 8 characters.",
+            "account_blocked" => "This account is blocked. Ask the administrator of this server.",
+            "too_many_attempts" => "Too many attempts. Try again in fifteen minutes.",
+            "invalid_code" => "That code is not correct. Try the newest one from the app.",
+            "challenge_expired" => "Signing in took too long. Sign in again.",
+            "email_taken" => "An account with this email address already exists.",
+            "registration_closed" => "Registration is closed on this server.",
+            "invite_required" => "This server is invite-only. Ask its administrator for an invitation link.",
+            "invite_invalid" => "This invitation link is not valid. Ask for a new one.",
+            "invite_expired" => "This invitation link has expired. Ask for a new one.",
+            "invite_used" => "This invitation link has already been used. Sign in, or ask for a new one.",
+            "invite_revoked" => "This invitation link has been withdrawn. Ask for a new one.",
+            "mail_not_configured" | "public_url_not_set" => "This server cannot send mail.",
             _ => "Signing in failed.",
         },
         ApiError::Unreachable(_) => "The server could not be reached.",
         _ => "Signing in failed.",
     }
+}
+
+/// The secret of an invitation: the `invite` parameter of a pasted link, or
+/// the secret itself.
+pub fn invite_secret(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return None;
+    }
+    let query = typed.split_once('?').map(|(_, q)| q).unwrap_or("");
+    let from_link = query
+        .split(['&', '#'])
+        .find_map(|pair| pair.strip_prefix("invite="))
+        .map(str::to_string);
+    Some(from_link.unwrap_or_else(|| typed.to_string()))
 }
 
 impl Worker {
@@ -135,7 +185,7 @@ impl Worker {
     }
 
     /// Shows what is in the replica at once, then syncs.
-    fn open(&mut self, session: Session, api: Api, notice: Option<&'static str>) {
+    fn open(&mut self, session: Session, api: Api, notice: Option<String>) {
         match Replica::open(&session.replica_file()) {
             Ok(replica) => self.replica = Some(replica),
             Err(_) => return self.ask_sign_in(Some("Signing in failed.")),
@@ -155,7 +205,7 @@ impl Worker {
             Err(_) => return self.failed_sign_in(&server, &email, "The server could not be reached."),
         }
         match api.login(&email, &password) {
-            Ok(Login::SignedIn { user, token }) => self.signed_in(api, user, token),
+            Ok(Login::SignedIn { user, token, .. }) => self.signed_in(api, user, token, None),
             Ok(Login::TwoStep { challenge }) => {
                 self.pending = Some((api, challenge, email));
                 self.send(Event::NeedCode { message: None });
@@ -177,12 +227,25 @@ impl Worker {
             return self.ask_sign_in(None);
         };
         match api.two_step(&challenge, code.trim()) {
-            Ok(Login::SignedIn { user, token }) => self.signed_in(api, user, token),
+            Ok(Login::SignedIn {
+                user,
+                token,
+                recovery_codes_left,
+            }) => {
+                // A recovery code works once: say how many are left.
+                let notice = recovery_codes_left.map(|n| {
+                    crate::i18n::tr("You used a recovery code. {n} left.").replace("{n}", &n.to_string())
+                });
+                self.signed_in(api, user, token, notice)
+            }
             // A wrong code may be tried again on the same challenge.
-            Err(error @ ApiError::Refused { .. }) if sign_in_message(&error) == "Wrong code." => {
+            Err(error @ ApiError::Refused { .. })
+                if sign_in_message(&error)
+                    == "That code is not correct. Try the newest one from the app." =>
+            {
                 self.pending = Some((api, challenge, email));
                 self.send(Event::NeedCode {
-                    message: Some("Wrong code."),
+                    message: Some("That code is not correct. Try the newest one from the app."),
                 });
             }
             Err(error) => self.failed_sign_in(api.server(), &email, sign_in_message(&error)),
@@ -190,7 +253,7 @@ impl Worker {
         }
     }
 
-    fn signed_in(&mut self, api: Api, user: User, token: String) {
+    fn signed_in(&mut self, api: Api, user: User, token: String, notice: Option<String>) {
         let session = Session {
             server: api.server().to_string(),
             email: user.email,
@@ -198,10 +261,42 @@ impl Worker {
         };
         session.save();
         let stored = session.store_token(&token);
-        let notice = (!stored).then_some(
-            "The system keyring is not available, so you will be asked to sign in again next time.",
-        );
+        let notice = notice.or_else(|| {
+            (!stored).then(|| {
+                crate::i18n::tr(
+                    "The system keyring is not available, so you will be asked to sign in again next time.",
+                )
+                .to_string()
+            })
+        });
         self.open(session, api, notice);
+    }
+
+    fn status(&self, server: String) {
+        let api = Api::new(&server, None);
+        let status = api
+            .health()
+            .ok()
+            .filter(|h| h.usable())
+            .and_then(|_| api.status().ok());
+        self.send(Event::ServerStatus { server, status });
+    }
+
+    fn register(&mut self, server: String, email: String, password: String, invite: Option<String>) {
+        let mut api = Api::new(&server, None);
+        match api.register(&email, &password, invite.as_deref()) {
+            Ok(Login::SignedIn { user, token, .. }) => self.signed_in(api, user, token, None),
+            Ok(Login::TwoStep { .. }) => self.failed_sign_in(&server, &email, "Signing in failed."),
+            Err(error) => self.failed_sign_in(&server, &email, sign_in_message(&error)),
+        }
+    }
+
+    fn forgot(&self, server: String, email: String, language: String) {
+        let message = match Api::new(&server, None).forgot(&email, &language) {
+            Ok(()) => None,
+            Err(error) => Some(sign_in_message(&error)),
+        };
+        self.send(Event::Forgot { message });
     }
 
     fn sync(&mut self) {
@@ -303,6 +398,18 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                     password,
                 } => worker.sign_in(server, email, password),
                 Command::TwoStep { code } => worker.two_step(code),
+                Command::Status { server } => worker.status(server),
+                Command::Register {
+                    server,
+                    email,
+                    password,
+                    invite,
+                } => worker.register(server, email, password, invite),
+                Command::Forgot {
+                    server,
+                    email,
+                    language,
+                } => worker.forgot(server, email, language),
                 Command::Sync => {
                     worker.sync_due = None;
                     worker.sync();
@@ -312,4 +419,19 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::invite_secret;
+
+    #[test]
+    fn an_invitation_from_a_link_or_as_it_is() {
+        assert_eq!(
+            invite_secret("https://tasks.example.org/?invite=fo7hE_eLn5c&x=1").as_deref(),
+            Some("fo7hE_eLn5c")
+        );
+        assert_eq!(invite_secret(" fo7hE_eLn5c ").as_deref(), Some("fo7hE_eLn5c"));
+        assert_eq!(invite_secret("  "), None);
+    }
 }

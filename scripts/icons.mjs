@@ -30,7 +30,7 @@ for (const name of [
   'search', 'bell', 'settings', 'log-out', 'refresh-cw', 'x', 'chevron-right', 'chevron-down', 'chevron-left',
   'ellipsis', 'plus', 'circle-plus', 'calendar-clock', 'folder-input', 'tag', 'trash', 'copy', 'folder-plus',
   'list-plus', 'panel-left-close', 'panel-left-open', 'heading', 'rotate-ccw', 'circle-check', 'timer',
-  'corner-down-right', 'moon', 'text-search', 'palette',
+  'corner-down-right', 'moon', 'text-search', 'palette', 'list-filter', 'focus', 'link', 'external-link',
 ]) {
   icons[name] = await fromLucide(name)
 }

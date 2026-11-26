@@ -37,6 +37,11 @@ pub(super) fn page_of_task(account: &Account, today: &str, id: &str) -> Page {
 impl Ui {
     /// Goes to a task's page and opens it in the panel.
     pub(super) fn show_task(self: &Rc<Self>, id: &str) {
+        if self.account.borrow().task(id).is_none() {
+            // Not in the replica yet (a link at start-up): after the next sync.
+            *self.link_task.borrow_mut() = Some(id.to_string());
+            return;
+        }
         let page = page_of_task(&self.account.borrow(), &today(), id);
         self.go(page);
         self.open(id);

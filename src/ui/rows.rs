@@ -88,6 +88,116 @@ impl Ui {
         }
     }
 
+    /// The menu of a right click on a task row.
+    fn context_menu(self: &Rc<Self>, row: &gtk::Box, id: &str, x: f64, y: f64) {
+        use super::sheets::MenuItem;
+        if !self.selection.borrow().iter().any(|s| s == id) {
+            *self.selection.borrow_mut() = vec![id.to_string()];
+            *self.anchor.borrow_mut() = Some(id.to_string());
+            self.refresh_selection();
+        }
+        let chosen = self.selection.borrow().clone();
+        let account = self.account.borrow().clone();
+        let open: Vec<String> = chosen
+            .iter()
+            .filter(|t| account.task(t).is_some_and(|t| t.is_open()))
+            .cloned()
+            .collect();
+        let mut items = vec![];
+        if chosen.len() == 1 {
+            let (ui, tid) = (self.clone(), id.to_string());
+            items.push(MenuItem::action("Open", "chevron-right", move || ui.open(&tid)));
+            let done = account.task(id).is_some_and(|t| !t.is_open());
+            let (ui, tid) = (self.clone(), id.to_string());
+            items.push(MenuItem::action(
+                if done { "Mark as open" } else { "Mark as done" },
+                if done { "rotate-ccw" } else { "circle-check" },
+                move || ui.toggle(&tid),
+            ));
+        }
+        if !open.is_empty() {
+            let (ui, tasks) = (self.clone(), open.clone());
+            items.push(MenuItem::panel("When", "calendar-clock", move |popover| {
+                let account = ui.account.borrow().clone();
+                let Some(first) = tasks.first().and_then(|t| account.task(t)) else {
+                    return column(0).upcast();
+                };
+                let (ui2, tasks2, several) = (ui.clone(), tasks.clone(), tasks.len() > 1);
+                ui.when_picker(
+                    popover,
+                    first.when.clone(),
+                    first.daypart.clone(),
+                    false,
+                    move |when, daypart| {
+                        let account = ui2.account.borrow().clone();
+                        let ops = tasks2
+                            .iter()
+                            .filter_map(|t| account.task(t))
+                            .map(|task| {
+                                let part = if several && when.date().is_some() && daypart.is_none() {
+                                    task.daypart.as_deref()
+                                } else {
+                                    daypart
+                                };
+                                edit::change_task(&task.id, edit::when_fields(when, part))
+                            })
+                            .collect();
+                        ui2.write(ops);
+                    },
+                )
+            }));
+            let (ui, tasks) = (self.clone(), open.clone());
+            items.push(MenuItem::panel("Move", "folder-input", move |popover| {
+                ui.move_list(popover, tasks.clone(), false)
+            }));
+            let (ui, tasks) = (self.clone(), open.clone());
+            items.push(MenuItem::panel("Tags", "tag", move |_| {
+                ui.bulk_tags(tasks.clone())
+            }));
+        }
+        if chosen.len() == 1 {
+            let (ui, tid) = (self.clone(), id.to_string());
+            items.push(MenuItem::action("Duplicate", "copy", move || {
+                ui.write(vec![Op::Act(Action::DuplicateTask { task_id: tid.clone() })])
+            }));
+            let (ui, tid) = (self.clone(), id.to_string());
+            items.push(MenuItem::action("Copy link", "link", move || {
+                ui.window.clipboard().set_text(&super::task_link(&tid))
+            }));
+        }
+        let (ui, tasks) = (self.clone(), chosen.clone());
+        let question = if chosen.len() > 1 {
+            "Delete these tasks?"
+        } else {
+            "Delete this task?"
+        };
+        items.push(MenuItem::danger("Delete", question, Some("⌫"), move || {
+            if tasks
+                .iter()
+                .any(|t| ui.open_task.borrow().as_deref() == Some(t.as_str()))
+            {
+                ui.close_panel();
+            }
+            ui.selection.borrow_mut().clear();
+            ui.write(
+                tasks
+                    .iter()
+                    .map(|t| Op::Act(Action::DeleteTask { task_id: t.clone() }))
+                    .collect(),
+            );
+        }));
+        let popover = self.sheet();
+        popover.set_parent(row);
+        popover.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        let content = self.menu_content(&popover, &Rc::new(items));
+        popover.set_child(Some(&content));
+        popover.connect_closed(|popover| {
+            let popover = popover.clone();
+            glib::idle_add_local_once(move || popover.unparent());
+        });
+        popover.popup();
+    }
+
     /// Marks the selected rows without drawing them again, so a second click
     /// still lands on the same row (a double click).
     pub(super) fn refresh_selection(self: &Rc<Self>) {
@@ -186,6 +296,17 @@ impl Ui {
             ui.click_row(&id, presses, state);
         });
         row.add_controller(click);
+
+        // A right click: the actions for this task, or for the selection it is part of.
+        let menu = gtk::GestureClick::new();
+        menu.set_button(gdk::BUTTON_SECONDARY);
+        let (ui, id) = (self.clone(), task.id.clone());
+        menu.connect_pressed(move |gesture, _, x, y| {
+            if let Some(row) = gesture.widget().and_downcast::<gtk::Box>() {
+                ui.context_menu(&row, &id, x, y);
+            }
+        });
+        row.add_controller(menu);
 
         // Dragging: the selection goes along when this task is part of it.
         self.drag_source(&row, format!("task:{}", task.id));
@@ -317,14 +438,19 @@ impl Ui {
         source.set_actions(gdk::DragAction::MOVE);
         let value = payload.clone();
         source.connect_prepare(move |_, _, _| Some(gdk::ContentProvider::for_value(&value.to_value())));
-        source.connect_drag_begin(|source, _| {
+        let ui = self.clone();
+        source.connect_drag_begin(move |source, _| {
+            // Empty groups are places to drop while something is dragged.
+            ui.show_drop_zones(true);
             if let Some(widget) = source.widget() {
                 widget.add_css_class("dragging");
                 let paintable = gtk::WidgetPaintable::new(Some(&widget));
                 source.set_icon(Some(&paintable), 12, 12);
             }
         });
-        source.connect_drag_end(|source, _, _| {
+        let ui = self.clone();
+        source.connect_drag_end(move |source, _, _| {
+            ui.show_drop_zones(false);
             if let Some(widget) = source.widget() {
                 widget.remove_css_class("dragging");
             }
@@ -332,6 +458,15 @@ impl Ui {
         widget.add_controller(source);
         #[cfg(debug_assertions)]
         dev::register_source(&widget.as_ref().widget_name(), &payload);
+    }
+
+    /// Shows or hides the empty groups that only take drops.
+    pub(super) fn show_drop_zones(&self, show: bool) {
+        let mut all = vec![];
+        collect_named(self.content.upcast_ref(), "group:", &mut all);
+        for zone in all.iter().filter(|w| w.has_css_class("drop-zone")) {
+            zone.set_visible(show);
+        }
     }
 
     /// Makes a widget a place to drop on.

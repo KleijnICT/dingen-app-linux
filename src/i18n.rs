@@ -240,6 +240,48 @@ const NL: &[(&str, &str)] = &[
     ("Send a test notification", "Proefmelding sturen"),
     ("Try another word, or fewer words.", "Probeer een ander woord, of minder woorden."),
     ("Untitled", "Zonder titel"),
+    ("All", "Alle"),
+    ("Already have an account? Sign in", "Al een account? Inloggen"),
+    ("An account with this email address already exists.", "Er bestaat al een account met dit e-mailadres."),
+    ("Area", "Gebied"),
+    ("Back to sign in", "Terug naar inloggen"),
+    ("By project", "Per project"),
+    ("Check the email address and use a password of at least 8 characters.", "Controleer het e-mailadres en kies een wachtwoord van minstens 8 tekens."),
+    ("Copy link", "Link kopiëren"),
+    ("Create account", "Account aanmaken"),
+    ("Create an account.", "Maak een account aan."),
+    ("Delete these tasks?", "Deze taken verwijderen?"),
+    ("Email address or password is incorrect.", "E-mailadres of wachtwoord klopt niet."),
+    ("Enter one of your recovery codes. Each one works once.", "Vul een van je herstelcodes in. Elke code werkt één keer."),
+    ("Enter the 6-digit code from your authenticator app.", "Vul de code van 6 cijfers uit je authenticator-app in."),
+    ("Enter your email address. If it belongs to an account, you get a link to choose a new password.", "Vul je e-mailadres in. Hoort er een account bij, dan krijg je een link om een nieuw wachtwoord te kiezen."),
+    ("Filter", "Filteren"),
+    ("Forgot password?", "Wachtwoord vergeten?"),
+    ("If {email} belongs to an account, a link is on its way. It works once, for one hour. Check your spam folder too.", "Als {email} bij een account hoort, is er een link onderweg. Die werkt één keer, een uur lang. Kijk ook in je spammap."),
+    ("Invitation link", "Uitnodigingslink"),
+    ("My order", "Mijn volgorde"),
+    ("No account yet? Register", "Nog geen account? Registreren"),
+    ("Off", "Uit"),
+    ("Only today's tasks, full width (F; Esc to leave)", "Alleen de taken van vandaag, volle breedte (F; Esc om te sluiten)"),
+    ("Open", "Openen"),
+    ("Recovery code", "Herstelcode"),
+    ("Registration is closed on this server.", "Registratie is gesloten op deze server."),
+    ("Send link", "Stuur link"),
+    ("Signing in took too long. Sign in again.", "Inloggen duurde te lang. Log opnieuw in."),
+    ("That code is not correct. Try the newest one from the app.", "Die code klopt niet. Probeer de nieuwste uit de app."),
+    ("This account is blocked. Ask the administrator of this server.", "Dit account is geblokkeerd. Vraag de beheerder van deze server."),
+    ("This invitation link has already been used. Sign in, or ask for a new one.", "Deze uitnodigingslink is al gebruikt. Log in, of vraag om een nieuwe."),
+    ("This invitation link has been withdrawn. Ask for a new one.", "Deze uitnodigingslink is ingetrokken. Vraag om een nieuwe."),
+    ("This invitation link has expired. Ask for a new one.", "Deze uitnodigingslink is verlopen. Vraag om een nieuwe."),
+    ("This invitation link is not valid. Ask for a new one.", "Deze uitnodigingslink is niet geldig. Vraag om een nieuwe."),
+    ("This server cannot send mail.", "Deze server kan geen mail versturen."),
+    ("This server is invite-only. Ask its administrator for an invitation link.", "Op deze server kun je alleen op uitnodiging een account maken. Vraag de beheerder om een uitnodigingslink."),
+    ("Too many attempts. Try again in fifteen minutes.", "Te veel pogingen. Probeer het over een kwartier opnieuw."),
+    ("Use a recovery code", "Gebruik een herstelcode"),
+    ("Use the code from the app", "Gebruik de code uit de app"),
+    ("View options", "Weergaveopties"),
+    ("Welcome. Create the first account on this server.", "Welkom. Maak het eerste account aan op deze server."),
+    ("You used a recovery code. {n} left.", "Je hebt een herstelcode gebruikt. Nog {n} over."),
 ];
 
 fn dutch() -> bool {
@@ -276,5 +318,14 @@ pub fn hour_unit() -> &'static str {
         "u"
     } else {
         "h"
+    }
+}
+
+/// The language of the app: `nl` or `en`, for what the server writes (mail).
+pub fn language() -> &'static str {
+    if dutch() {
+        "nl"
+    } else {
+        "en"
     }
 }

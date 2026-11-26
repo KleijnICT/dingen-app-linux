@@ -29,6 +29,14 @@ fn show_error(label: &gtk::Label, message: Option<&'static str>) {
     label.set_visible(message.is_some());
 }
 
+/// What the password form is for.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Mode {
+    SignIn,
+    Register,
+    Forgot,
+}
+
 pub(super) struct SignIn {
     pub(super) stack: gtk::Stack,
     pub(super) self_hosted: gtk::CheckButton,
@@ -36,14 +44,88 @@ pub(super) struct SignIn {
     pub(super) server: gtk::Entry,
     pub(super) email: gtk::Entry,
     pub(super) password: gtk::PasswordEntry,
+    password_field: gtk::Box,
+    invite_revealer: gtk::Revealer,
+    invite: gtk::Entry,
+    intro: gtk::Label,
     pub(super) code: gtk::Entry,
+    code_intro: gtk::Label,
+    code_toggle: gtk::Button,
     pub(super) error: gtk::Label,
+    notice: gtk::Label,
     pub(super) code_error: gtk::Label,
     pub(super) submit: gtk::Button,
     pub(super) verify: gtk::Button,
+    forgot_link: gtk::Button,
+    register_link: gtk::Button,
+    back_link: gtk::Button,
+    mode: Cell<Mode>,
+    recovery: Cell<bool>,
+    /// What the chosen server offers, once it is known.
+    status: RefCell<Option<dingen_core::rest::Status>>,
 }
 
 impl SignIn {
+    /// The server the form signs in to; `None` when self-hosted and empty.
+    fn chosen_server(&self) -> Option<String> {
+        sign_in_server(self.self_hosted.is_active(), &self.server.text())
+    }
+
+    /// Shows the form for a mode: its intro, fields, button and links.
+    pub(super) fn set_mode(&self, mode: Mode) {
+        self.mode.set(mode);
+        let status = self.status.borrow().clone();
+        let first = status.as_ref().is_some_and(|s| !s.has_users);
+        let intro = match mode {
+            Mode::SignIn => "Sign in to continue.",
+            Mode::Register if first => "Welcome. Create the first account on this server.",
+            Mode::Register => "Create an account.",
+            Mode::Forgot => {
+                "Enter your email address. If it belongs to an account, you get a link to choose a new password."
+            }
+        };
+        self.intro.set_text(tr(intro));
+        self.password_field.set_visible(mode != Mode::Forgot);
+        let invite = mode == Mode::Register
+            && status
+                .as_ref()
+                .is_some_and(|s| s.registration == "invite" && s.has_users);
+        self.invite_revealer.set_reveal_child(invite);
+        self.submit.set_label(tr(match mode {
+            Mode::SignIn => "Sign in",
+            Mode::Register => "Create account",
+            Mode::Forgot => "Send link",
+        }));
+        self.submit.set_visible(true);
+        self.submit.set_sensitive(true);
+        let can_register = status
+            .as_ref()
+            .is_some_and(|s| s.registration_open || s.registration == "invite");
+        self.forgot_link
+            .set_visible(mode == Mode::SignIn && status.as_ref().is_some_and(|s| s.password_reset));
+        self.register_link
+            .set_visible(mode != Mode::Forgot && can_register && !first);
+        self.register_link.set_label(tr(if mode == Mode::SignIn {
+            "No account yet? Register"
+        } else {
+            "Already have an account? Sign in"
+        }));
+        self.back_link.set_visible(mode == Mode::Forgot);
+        show_error(&self.error, None);
+        self.notice.set_visible(false);
+    }
+
+    /// What the server offers: a fresh server goes straight to its first account.
+    pub(super) fn show_status(&self, server: &str, status: Option<dingen_core::rest::Status>) {
+        if self.chosen_server().as_deref() != Some(server) {
+            return;
+        }
+        let first = status.as_ref().is_some_and(|s| !s.has_users);
+        *self.status.borrow_mut() = status;
+        let mode = if first { Mode::Register } else { self.mode.get() };
+        self.set_mode(mode);
+    }
+
     /// Shows the password form with what is known and a message. A session on
     /// another server than the default opens the self-hosted field.
     pub(super) fn show(&self, server: &str, email: &str, message: Option<&'static str>) {
@@ -59,8 +141,13 @@ impl SignIn {
         }
         self.password.set_text("");
         self.code.set_text("");
+        let mode = if self.mode.get() == Mode::Forgot {
+            Mode::SignIn
+        } else {
+            self.mode.get()
+        };
+        self.set_mode(mode);
         show_error(&self.error, message);
-        self.submit.set_sensitive(true);
         self.stack.set_visible_child_name("password");
         if self.self_hosted.is_active() && self.server.text().is_empty() {
             self.server.grab_focus();
@@ -79,18 +166,54 @@ impl SignIn {
         self.code.grab_focus();
     }
 
+    /// The answer to "Forgot password?": the link is on its way, or why not.
+    pub(super) fn show_forgot(&self, message: Option<&'static str>) {
+        self.submit.set_sensitive(true);
+        match message {
+            Some(message) => show_error(&self.error, Some(message)),
+            None => {
+                let email = self.email.text().trim().to_string();
+                self.notice.set_text(
+                    &tr("If {email} belongs to an account, a link is on its way. It works once, for one hour. Check your spam folder too.")
+                        .replace("{email}", &email),
+                );
+                self.notice.set_visible(true);
+                self.submit.set_visible(false);
+            }
+        }
+    }
+
+    fn set_recovery(&self, on: bool) {
+        self.recovery.set(on);
+        self.code_intro.set_text(tr(if on {
+            "Enter one of your recovery codes. Each one works once."
+        } else {
+            "Enter the 6-digit code from your authenticator app."
+        }));
+        self.code
+            .set_placeholder_text(Some(tr(if on { "Recovery code" } else { "Code" })));
+        self.code_toggle.set_label(tr(if on {
+            "Use the code from the app"
+        } else {
+            "Use a recovery code"
+        }));
+        self.code.set_text("");
+        show_error(&self.code_error, None);
+    }
+
     /// Wires the forms to the worker.
     pub(super) fn connect(self: &Rc<Self>, send: impl Fn(Command) + Clone + 'static) {
         let s = self.clone();
-        let send_sign_in = send.clone();
+        let send_form = send.clone();
         let submit = move || {
             let self_hosted = s.self_hosted.is_active();
-            let Some(server) = sign_in_server(self_hosted, &s.server.text()) else {
+            let Some(server) = s.chosen_server() else {
                 s.server.grab_focus();
                 return;
             };
-            let (email, password) = (s.email.text(), s.password.text());
-            if email.trim().is_empty() || password.is_empty() {
+            let (email, password) = (s.email.text().trim().to_string(), s.password.text().to_string());
+            let mode = s.mode.get();
+            if email.is_empty() || (mode != Mode::Forgot && password.is_empty()) {
                 return;
             }
             prefs::set("selfHosted", self_hosted.into());
@@ -99,30 +222,90 @@ impl SignIn {
             }
             show_error(&s.error, None);
             s.submit.set_sensitive(false);
-            send_sign_in(Command::SignIn {
-                server,
-                email: email.trim().into(),
-                password: password.into(),
+            send_form(match mode {
+                Mode::SignIn => Command::SignIn {
+                    server,
+                    email,
+                    password,
+                },
+                Mode::Register => Command::Register {
+                    server,
+                    email,
+                    password,
+                    invite: crate::worker::invite_secret(&s.invite.text()),
+                },
+                Mode::Forgot => Command::Forgot {
+                    server,
+                    email,
+                    language: crate::i18n::language().into(),
+                },
             });
         };
         let on_submit = submit.clone();
         self.submit.connect_clicked(move |_| on_submit());
         let on_submit = submit.clone();
         self.password.connect_activate(move |_| on_submit());
+        let on_submit = submit.clone();
+        self.invite.connect_activate(move |_| on_submit());
         let next = self.email.clone();
         self.server.connect_activate(move |_| {
             next.grab_focus();
         });
-        let next = self.password.clone();
+        let (s, on_submit) = (self.clone(), submit.clone());
         self.email.connect_activate(move |_| {
-            next.grab_focus();
+            if s.mode.get() == Mode::Forgot {
+                on_submit();
+            } else {
+                s.password.grab_focus();
+            }
         });
-        let s = self.clone();
+
+        // What the server offers, asked again when another one is chosen.
+        let ask = {
+            let (s, send) = (self.clone(), send.clone());
+            move || {
+                *s.status.borrow_mut() = None;
+                if let Some(server) = s.chosen_server() {
+                    send(Command::Status { server });
+                }
+                let mode = s.mode.get();
+                s.set_mode(if mode == Mode::Forgot { Mode::SignIn } else { mode });
+            }
+        };
+        let (s, on_toggle) = (self.clone(), ask.clone());
         self.self_hosted.connect_toggled(move |check| {
             s.server_revealer.set_reveal_child(check.is_active());
             if check.is_active() {
                 s.server.grab_focus();
             }
+            on_toggle();
+        });
+        let on_leave = ask.clone();
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(move |_| on_leave());
+        self.server.add_controller(focus);
+        ask();
+
+        let s = self.clone();
+        self.forgot_link.connect_clicked(move |_| {
+            s.set_mode(Mode::Forgot);
+            s.email.grab_focus();
+        });
+        let s = self.clone();
+        self.register_link.connect_clicked(move |_| {
+            s.set_mode(if s.mode.get() == Mode::SignIn {
+                Mode::Register
+            } else {
+                Mode::SignIn
+            });
+            s.email.grab_focus();
+        });
+        let s = self.clone();
+        self.back_link.connect_clicked(move |_| s.set_mode(Mode::SignIn));
+        let s = self.clone();
+        self.code_toggle.connect_clicked(move |_| {
+            s.set_recovery(!s.recovery.get());
+            s.code.grab_focus();
         });
 
         let s = self.clone();
@@ -140,18 +323,28 @@ impl SignIn {
     }
 }
 
+fn link(text: &str, name: &str) -> gtk::Button {
+    let button = gtk::Button::with_label(text);
+    button.add_css_class("link");
+    button.set_halign(gtk::Align::Start);
+    button.set_widget_name(name);
+    button
+}
+
 pub(super) fn build_signin() -> (gtk::Box, SignIn) {
-    let form = |text: &str| {
+    let form = || {
         let form = column(12);
         form.set_width_request(320);
         form.set_halign(gtk::Align::Center);
         form.set_valign(gtk::Align::Center);
         form.append(&label("Dingen", &["signin-title"]));
+        form
+    };
+    let intro_label = |text: &str| {
         let text = label(text, &["signin-text"]);
         text.set_wrap(true);
         text.set_max_width_chars(36);
-        form.append(&text);
-        form
+        text
     };
     let primary = |text: &str| {
         let button = gtk::Button::with_label(text);
@@ -165,7 +358,9 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
         field
     };
 
-    let password_form = form(tr("Sign in to continue."));
+    let password_form = form();
+    let intro = intro_label(tr("Sign in to continue."));
+    password_form.append(&intro);
     let server = entry("doe.dingen.app", gtk::InputPurpose::Url);
     let email = entry("", gtk::InputPurpose::Email);
     server.set_widget_name("server");
@@ -174,10 +369,17 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     password.set_widget_name("password");
     password.set_show_peek_icon(true);
     password.add_css_class("field");
+    let invite = entry(tr("Invitation link"), gtk::InputPurpose::Url);
+    invite.set_widget_name("invite");
     let error = label("", &["signin-error"]);
     error.set_wrap(true);
     error.set_visible(false);
+    let notice = label("", &["signin-notice"]);
+    notice.set_wrap(true);
+    notice.set_max_width_chars(36);
+    notice.set_visible(false);
     let submit = primary(tr("Sign in"));
+    submit.set_widget_name("submit");
     let self_hosted = gtk::CheckButton::with_label(tr("Self-hosted"));
     self_hosted.add_css_class("quiet-check");
     self_hosted.set_halign(gtk::Align::Start);
@@ -191,27 +393,45 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
         .reveal_child(self_hosted.is_active())
         .child(&field(tr("Server address"), server.upcast_ref()))
         .build();
+    let password_field = field(tr("Password"), password.upcast_ref());
+    let invite_revealer = gtk::Revealer::builder()
+        .transition_type(gtk::RevealerTransitionType::SlideDown)
+        .transition_duration(150)
+        .child(&field(tr("Invitation link"), invite.upcast_ref()))
+        .build();
     password_form.append(&server_revealer);
     password_form.append(&field(tr("Email address"), email.upcast_ref()));
-    password_form.append(&field(tr("Password"), password.upcast_ref()));
+    password_form.append(&password_field);
+    password_form.append(&invite_revealer);
     password_form.append(&error);
+    password_form.append(&notice);
     password_form.append(&submit);
+    let forgot_link = link(tr("Forgot password?"), "link:forgot");
+    let register_link = link(tr("No account yet? Register"), "link:register");
+    let back_link = link(tr("Back to sign in"), "link:back");
+    forgot_link.set_visible(false);
+    register_link.set_visible(false);
+    back_link.set_visible(false);
+    password_form.append(&forgot_link);
+    password_form.append(&register_link);
+    password_form.append(&back_link);
     password_form.append(&self_hosted);
 
-    let code_form = form(tr(
-        "Enter the code from your authenticator app, or a recovery code",
-    ));
+    let code_form = form();
+    let code_intro = intro_label(tr("Enter the 6-digit code from your authenticator app."));
+    code_form.append(&code_intro);
     let code = entry(tr("Code"), gtk::InputPurpose::FreeForm);
     code.set_widget_name("code");
     let code_error = label("", &["signin-error"]);
     code_error.set_wrap(true);
     code_error.set_visible(false);
     let verify = primary(tr("Verify"));
-    let back = gtk::Button::with_label(tr("Back"));
-    back.add_css_class("button-quiet");
+    let code_toggle = link(tr("Use a recovery code"), "link:recovery");
+    let back = link(tr("Back to sign in"), "link:code-back");
     code_form.append(&code);
     code_form.append(&code_error);
     code_form.append(&verify);
+    code_form.append(&code_toggle);
     code_form.append(&back);
 
     let stack = gtk::Stack::new();
@@ -241,11 +461,24 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
             server,
             email,
             password,
+            password_field,
+            invite_revealer,
+            invite,
+            intro,
             code,
+            code_intro,
+            code_toggle,
             error,
+            notice,
             code_error,
             submit,
             verify,
+            forgot_link,
+            register_link,
+            back_link,
+            mode: Cell::new(Mode::SignIn),
+            recovery: Cell::new(false),
+            status: RefCell::new(None),
         },
     )
 }

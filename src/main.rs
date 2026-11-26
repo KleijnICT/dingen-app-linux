@@ -4,6 +4,8 @@ mod edit;
 mod i18n;
 mod icons;
 mod layout;
+mod linkify;
+mod lists;
 mod prefs;
 mod reminders;
 mod search;
@@ -18,7 +20,21 @@ use gtk::{gio, glib};
 pub const APP_ID: &str = "io.github.kleijnict.Dingen";
 
 fn main() -> glib::ExitCode {
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::HANDLES_OPEN)
+        .build();
+    // `dingen dingen://task/<id>` (a link to a task) opens the task.
+    app.connect_open(|app, files, _| {
+        if app.active_window().is_none() {
+            ui::build(app);
+        }
+        for file in files {
+            if let Some(id) = ui::task_of_link(&file.uri()) {
+                app.activate_action("open-task", Some(&id.to_variant()));
+            }
+        }
+    });
     app.connect_activate(|app| {
         // One window: a second launch brings it forward.
         if let Some(window) = app.active_window() {

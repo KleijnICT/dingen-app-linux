@@ -18,4 +18,6 @@ cargo build --release
 install -Dm755 target/release/dingen "$bin/dingen"
 install -Dm644 "data/$id.desktop" "$share/applications/$id.desktop"
 install -Dm644 "data/$id.png" "$share/icons/hicolor/512x512/apps/$id.png"
+# dingen://task/<id> links open the task in the app.
+update-desktop-database "$share/applications" 2>/dev/null || true
 echo "Dingen is installed. Start it from the app launcher, or run: dingen"

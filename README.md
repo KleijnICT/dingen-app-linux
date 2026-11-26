@@ -73,10 +73,19 @@ As in the web app, plus a few for the desktop.
 | `Backspace` / `Delete`     | Delete the selected task (several: asks first)        |
 | Click, `Ctrl`+click, `Shift`+click, double click | Select, add or remove one, select a range, open |
 | `/` or `Ctrl+F`            | Search areas, projects and tasks                      |
+| `F` on Today               | Focus mode: only today's tasks, without the sidebar (`Esc` leaves) |
+| Right click on a task      | Its actions: open, done, when, move, tags, duplicate, copy link, delete |
 | `[`                        | Fold the sidebar to a rail of icons, or unfold it     |
 | Arrows, `Home`, `End`, `Enter` on a pane's edge | Make the sidebar or panel narrower or wider; back to the default |
 | `Ctrl+R` or `F5`           | Sync now                                              |
 | `Ctrl+Q`                   | Quit                                                  |
+
+## Links
+
+A task's link is `dingen://task/<id>` (its menu copies it). Opened from
+anywhere, it shows the task in the app; `scripts/install.sh` registers the
+app for these links. Addresses in notes open in the browser with a click
+(or Ctrl+click while editing).
 
 ## Reminders
 

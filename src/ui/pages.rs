@@ -122,6 +122,7 @@ pub(super) fn notes_view(
     view.set_wrap_mode(gtk::WrapMode::WordChar);
     view.add_css_class("notes");
     settle_height(&view);
+    linkify(&view);
     view.buffer().set_text(value);
     let hint = label(placeholder, &["notes-hint"]);
     hint.set_can_target(false);
@@ -192,7 +193,7 @@ impl Ui {
 
     /// The rows of a group of tasks that can be reordered and dropped into.
     #[allow(clippy::too_many_arguments)]
-    fn group(
+    pub(super) fn group(
         self: &Rc<Self>,
         account: &Account,
         containers: &Containers,
@@ -217,7 +218,7 @@ impl Ui {
         group
     }
 
-    fn page_title(&self, text: &str) {
+    pub(super) fn page_title(&self, text: &str) {
         let title = label(text, &["page-title"]);
         title.set_wrap(true);
         self.content.append(&title);
@@ -228,194 +229,12 @@ impl Ui {
         clear(&self.crumb);
         self.rows.borrow_mut().clear();
         let page = self.page.borrow().clone();
-        let tasks: HashMap<&str, &Task> = account.tasks.iter().map(|t| (t.id.as_str(), t)).collect();
-        let of = |ids: &[String]| -> Vec<&Task> {
-            ids.iter()
-                .filter_map(|id| tasks.get(id.as_str()).copied())
-                .collect()
-        };
         let lists = views::task_lists(account, today);
         let projects = views::project_lists(account, today);
-        let when = |when: When| Some(MoveTarget::When { when, daypart: None });
 
         match &page {
-            Page::Inbox => {
-                self.page_title(tr("Inbox"));
-                self.group(
-                    account,
-                    containers,
-                    today,
-                    &of(&lists.inbox),
-                    when(When::Inbox),
-                    OrderField::Order,
-                    None,
-                    false,
-                    true,
-                );
-                if lists.inbox.is_empty() {
-                    self.empty_state(
-                        "Your Inbox is empty",
-                        "What you capture without a place lands here first.",
-                    );
-                }
-            }
-            Page::Today => {
-                self.page_title(tr("Today"));
-                let all = of(&lists.today);
-                let total = misc::total_duration(all.iter().map(|t| t.duration));
-                let mut sub = date_words_long(today);
-                if total > 0 {
-                    sub.push_str(&format!(" · {}", misc::format_duration(total, hour_unit())));
-                }
-                self.content.append(&label(&sub, &["page-sub"]));
-                for id in &projects.today {
-                    if let Some(project) = account.project(id) {
-                        self.content
-                            .append(&self.project_row(account, containers, project, None, today));
-                    }
-                }
-                // Only a task planned for a day has a daypart that counts.
-                let of_part = |part: Option<&str>| -> Vec<&Task> {
-                    all.iter()
-                        .copied()
-                        .filter(|t| t.daypart.as_deref().filter(|_| t.when.date().is_some()) == part)
-                        .collect()
-                };
-                self.group(
-                    account,
-                    containers,
-                    today,
-                    &of_part(None),
-                    None,
-                    OrderField::TodayOrder,
-                    Some(None),
-                    true,
-                    false,
-                );
-                for (part, name) in [
-                    ("morning", "Morning"),
-                    ("afternoon", "Afternoon"),
-                    ("evening", "Evening"),
-                ] {
-                    let group = of_part(Some(part));
-                    if group.is_empty() {
-                        continue;
-                    }
-                    let total = misc::total_duration(group.iter().map(|t| t.duration));
-                    let heading = self.heading(tr(name), true, Some(total));
-                    heading.set_widget_name(&format!("group:{part}"));
-                    self.content.append(&heading);
-                    let rows = self.group(
-                        account,
-                        containers,
-                        today,
-                        &group,
-                        None,
-                        OrderField::TodayOrder,
-                        Some(Some(part.to_string())),
-                        true,
-                        false,
-                    );
-                    self.drop_target(&heading, Spot::GroupEnd(rows));
-                }
-                if lists.today.is_empty() && projects.today.is_empty() {
-                    self.empty_state(
-                        "Nothing planned for today",
-                        "Plan a task for today, or pick one from Anytime.",
-                    );
-                }
-            }
-            Page::Upcoming => {
-                self.page_title(tr("Upcoming"));
-                let mut days: Vec<&str> = lists
-                    .upcoming
-                    .iter()
-                    .chain(&projects.upcoming)
-                    .map(|d| d.date.as_str())
-                    .collect();
-                days.sort_unstable();
-                days.dedup();
-                for day in days {
-                    let heading = self.heading(&date_words(day, today), true, None);
-                    heading.set_widget_name(&format!("group:{day}"));
-                    self.content.append(&heading);
-                    for dated in projects.upcoming.iter().filter(|d| d.date == day) {
-                        if let Some(project) = account.project(&dated.id) {
-                            self.content
-                                .append(&self.project_row(account, containers, project, None, today));
-                        }
-                    }
-                    let ids: Vec<String> = lists
-                        .upcoming
-                        .iter()
-                        .filter(|d| d.date == day)
-                        .map(|d| d.id.clone())
-                        .collect();
-                    let rows = self.group(
-                        account,
-                        containers,
-                        today,
-                        &of(&ids),
-                        when(When::Date(day.to_string())),
-                        OrderField::Order,
-                        None,
-                        true,
-                        false,
-                    );
-                    self.drop_target(&heading, Spot::GroupEnd(rows));
-                }
-                if lists.upcoming.is_empty() && projects.upcoming.is_empty() {
-                    self.empty_state(
-                        "Nothing planned",
-                        "Tasks with a later date show up here, day by day.",
-                    );
-                }
-            }
-            Page::Anytime => {
-                self.page_title(tr("Anytime"));
-                self.group(
-                    account,
-                    containers,
-                    today,
-                    &of(&lists.anytime),
-                    when(When::Anytime),
-                    OrderField::Order,
-                    None,
-                    true,
-                    false,
-                );
-                if lists.anytime.is_empty() {
-                    self.empty_state(
-                        "Nothing available right now",
-                        "Tasks you can start at any time show up here.",
-                    );
-                }
-            }
-            Page::Someday => {
-                self.page_title(tr("Someday"));
-                for id in &projects.someday {
-                    if let Some(project) = account.project(id) {
-                        self.content
-                            .append(&self.project_row(account, containers, project, None, today));
-                    }
-                }
-                self.group(
-                    account,
-                    containers,
-                    today,
-                    &of(&lists.someday),
-                    when(When::Someday),
-                    OrderField::Order,
-                    None,
-                    true,
-                    false,
-                );
-                if lists.someday.is_empty() && projects.someday.is_empty() {
-                    self.empty_state(
-                        "Nothing for someday",
-                        "Park ideas here that you do not want to commit to yet.",
-                    );
-                }
+            Page::Inbox | Page::Today | Page::Upcoming | Page::Anytime | Page::Someday => {
+                self.render_list(account, containers, today, &page, &lists, &projects)
             }
             Page::Logbook => self.render_logbook(account, containers, today, &lists, &projects),
             Page::Project(id) => {
@@ -603,10 +422,15 @@ impl Ui {
             .cloned()
             .unwrap_or_default();
         let known = |t: &Task| t.heading_id.as_ref().filter(|h| headings.contains(h)).cloned();
+        // The tag filter narrows the open tasks.
+        let open_tasks: Vec<&Task> = all.iter().copied().filter(|t| t.is_open()).collect();
+        self.page_filters.borrow_mut().tags = crate::lists::present_tags(account, &open_tasks);
+        let tag = self.active_tag(account);
+        let tagged = |t: &Task| tag.as_ref().is_none_or(|g| t.tag_ids.contains(g));
         let root: Vec<&Task> = all
             .iter()
             .copied()
-            .filter(|t| t.is_open() && known(t).is_none())
+            .filter(|t| t.is_open() && known(t).is_none() && tagged(t))
             .collect();
         self.group(
             account,
@@ -659,7 +483,7 @@ impl Ui {
             let in_heading: Vec<&Task> = all
                 .iter()
                 .copied()
-                .filter(|t| t.is_open() && known(t).as_ref() == Some(heading_id))
+                .filter(|t| t.is_open() && known(t).as_ref() == Some(heading_id) && tagged(t))
                 .collect();
             let group = self.group(
                 account,
@@ -677,7 +501,7 @@ impl Ui {
             );
             self.drop_target(&row, Spot::GroupEnd(group));
         }
-        self.completed_section(account, containers, &all, today);
+        self.completed_section(account, containers, &all, today, &format!("project:{id}"));
         if all.is_empty() && headings.is_empty() {
             self.empty_state("No tasks yet", "Tasks in this project show up here.");
         }
@@ -872,6 +696,12 @@ impl Ui {
             .filter_map(|t| tasks.get(t.as_str()).copied())
             .collect();
         let open: Vec<&Task> = all.iter().copied().filter(|t| t.is_open()).collect();
+        self.page_filters.borrow_mut().tags = crate::lists::present_tags(account, &open);
+        let tag = self.active_tag(account);
+        let open: Vec<&Task> = open
+            .into_iter()
+            .filter(|t| tag.as_ref().is_none_or(|g| t.tag_ids.contains(g)))
+            .collect();
         self.group(
             account,
             containers,
@@ -883,7 +713,7 @@ impl Ui {
             false,
             true,
         );
-        self.completed_section(account, containers, &all, today);
+        self.completed_section(account, containers, &all, today, &format!("area:{id}"));
         if all.is_empty() && area_projects.is_empty() {
             self.empty_state(
                 "Nothing in this area yet",
@@ -917,22 +747,56 @@ impl Ui {
     }
 
     /// The completed and canceled tasks of a container, newest first.
+    /// The completed and canceled tasks of a project or area, newest first,
+    /// in a section that folds open (kept per project or area on this device).
     pub(super) fn completed_section(
         self: &Rc<Self>,
         account: &Account,
         containers: &Containers,
         all: &[&Task],
         today: &str,
+        key: &str,
     ) {
         let mut done: Vec<&&Task> = all.iter().filter(|t| !t.is_open()).collect();
         if done.is_empty() {
             return;
         }
         done.sort_by(|a, b| b.completed_at.cmp(&a.completed_at));
-        self.content.append(&self.heading(tr("Completed"), false, None));
-        for task in done {
-            self.content
-                .append(&self.task_row(account, containers, task, today, false, false, None));
+        let open_keys: Vec<String> = prefs::get("completedOpen")
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+        let open = open_keys.iter().any(|k| k == key);
+        let palette = self.palette();
+        let content = row_box(8);
+        content.append(&icon(
+            if open { "chevron-down" } else { "chevron-right" },
+            palette.get("muted"),
+            14,
+        ));
+        content.append(&label(tr("Completed"), &[]));
+        content.append(&label(&done.len().to_string(), &["section-total"]));
+        let toggle = gtk::Button::new();
+        toggle.set_child(Some(&content));
+        toggle.add_css_class("completed-toggle");
+        toggle.set_widget_name("completed-toggle");
+        toggle.set_halign(gtk::Align::Start);
+        let (ui, key) = (self.clone(), key.to_string());
+        toggle.connect_clicked(move |_| {
+            let mut keys = open_keys.clone();
+            if open {
+                keys.retain(|k| *k != key);
+            } else {
+                keys.push(key.clone());
+            }
+            prefs::set("completedOpen", json!(keys));
+            ui.render();
+        });
+        self.content.append(&toggle);
+        if open {
+            for task in done {
+                self.content
+                    .append(&self.task_row(account, containers, task, today, false, false, None));
+            }
         }
     }
 
@@ -945,6 +809,7 @@ impl Ui {
         }
         let palette = self.palette();
         let page = self.page.borrow().clone();
+        self.page_buttons(&page);
         let selection: Vec<String> = self.selection.borrow().clone();
         let targets: Vec<String> = selection
             .iter()

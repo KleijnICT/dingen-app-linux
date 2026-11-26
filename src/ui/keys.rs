@@ -158,6 +158,12 @@ pub(super) fn connect(ui: &Rc<Ui>) {
                     ui.toggle_rail();
                     return glib::Propagation::Stop;
                 }
+                Some('f') | Some('F')
+                    if *ui.page.borrow() == Page::Today && !inside(focus.clone(), "panel") =>
+                {
+                    ui.toggle_focus();
+                    return glib::Propagation::Stop;
+                }
                 _ => {}
             }
         }
@@ -182,6 +188,11 @@ pub(super) fn connect(ui: &Rc<Ui>) {
             ids: &ids,
         });
         let Some(action) = action else {
+            // Escape leaves focus mode when nothing else wants it.
+            if name == "Escape" && !is_typing && ui.focus.get() && *ui.page.borrow() == Page::Today {
+                ui.toggle_focus();
+                return glib::Propagation::Stop;
+            }
             return glib::Propagation::Proceed;
         };
         ui.key_action(action);

@@ -651,3 +651,43 @@ button.search-hit {
 }
 button.search-hit:hover { background: alpha(@dg_fg, 0.05); }
 button.search-hit.active { background: alpha(@dg_accent, 0.16); }
+
+/* --- Filters, groups, focus --- */
+button.group-link {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  min-height: 0;
+  font-weight: 600;
+  font-size: 13px;
+  color: @dg_fg;
+}
+button.group-link:hover { color: @dg_accent; }
+.section-heading.subgroup { margin-top: 8px; }
+.subgroup button.group-link { color: @dg_muted; font-weight: 500; }
+.active-filters { margin: 0 0 12px 0; }
+.sheet-chips { margin: 0 10px 6px 10px; }
+button.icon-button.on { background: alpha(@dg_accent, 0.12); }
+button.completed-toggle {
+  margin-top: 24px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: @dg_muted;
+  min-height: 0;
+}
+button.completed-toggle:hover { background: alpha(@dg_fg, 0.05); }
+.drop-zone { min-height: 32px; }
+textview.linked > text { caret-color: @dg_fg; }
+.foot-notice {
+  margin: 0 4px;
+  padding: 8px 4px 8px 10px;
+  border-radius: 8px;
+  background: alpha(@dg_accent, 0.12);
+  font-size: 12px;
+}

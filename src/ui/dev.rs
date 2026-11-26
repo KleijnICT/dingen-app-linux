@@ -16,6 +16,7 @@
 //! - `drag:row:<id>>sidebar:today` drops what a widget drags on another
 //!   widget (add ` below` to drop on its lower half)
 //! - `calendar:2026-12-01` picks a day in the calendar on screen
+//! - `rightclick:#row:<id>` opens the menu of a right click
 //! - `wait:500` waits that many milliseconds more
 //! - `shot:name` saves a screenshot of the DINGENTEST monitor in `DINGEN_SHOTS`
 //! - `quit` closes the app
@@ -267,6 +268,15 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 .map_err(|e| e.to_string())?;
             calendar.select_day(&day);
             calendar.emit_by_name::<()>("day-selected", &[]);
+        }
+        "rightclick" => {
+            let widget = named(rest)?;
+            let controllers = widget.observe_controllers();
+            let gesture = (0..controllers.n_items())
+                .filter_map(|i| controllers.item(i).and_downcast::<gtk::GestureClick>())
+                .find(|g| g.button() == gtk::gdk::BUTTON_SECONDARY)
+                .ok_or("no right click here")?;
+            gesture.emit_by_name::<()>("pressed", &[&1i32, &20f64, &10f64]);
         }
         "wait" => return Ok(rest.parse().ok()),
         "shot" => {

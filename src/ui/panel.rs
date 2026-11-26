@@ -492,6 +492,10 @@ impl Ui {
             }));
         }
         let (ui, tid) = (self.clone(), id.clone());
+        items.push(MenuItem::action("Copy link", "link", move || {
+            ui.window.clipboard().set_text(&super::task_link(&tid));
+        }));
+        let (ui, tid) = (self.clone(), id.clone());
         items.push(MenuItem::danger(
             "Delete",
             "Delete this task?",

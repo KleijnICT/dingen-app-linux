@@ -195,3 +195,68 @@ pub(super) fn settle_height(view: &gtk::TextView) {
         glib::idle_add_local_once(move || view.queue_resize());
     });
 }
+
+/// Opens an address in the browser (or another app for it).
+pub(super) fn open_uri(widget: &impl IsA<gtk::Widget>, uri: &str) {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("DINGEN_DO").is_some() {
+        // A scripted run opens nothing on the desktop.
+        eprintln!("open: {uri}");
+        return;
+    }
+    let window = widget.as_ref().root().and_downcast::<gtk::Window>();
+    gtk::UriLauncher::new(uri).launch(window.as_ref(), gtk::gio::Cancellable::NONE, |_| {});
+}
+
+/// Marks the links in a text view, and opens one on a click while the text
+/// is not being edited, or on Ctrl+click.
+pub(super) fn linkify(view: &gtk::TextView) {
+    let buffer = view.buffer();
+    let tag = gtk::TextTag::builder()
+        .name("link")
+        .underline(pango::Underline::Single)
+        .build();
+    view.add_css_class("linked");
+    buffer.tag_table().add(&tag);
+    let mark = move |buffer: &gtk::TextBuffer| {
+        let (start, end) = buffer.bounds();
+        buffer.remove_tag_by_name("link", &start, &end);
+        let text = buffer.text(&start, &end, false);
+        for link in crate::linkify::links(&text) {
+            let from = buffer.iter_at_offset(link.start as i32);
+            let to = buffer.iter_at_offset(link.end as i32);
+            buffer.apply_tag_by_name("link", &from, &to);
+        }
+    };
+    mark(&buffer);
+    buffer.connect_changed(mark);
+    let click = gtk::GestureClick::new();
+    click.set_propagation_phase(gtk::PropagationPhase::Capture);
+    click.connect_pressed(|gesture, _, x, y| {
+        let Some(view) = gesture.widget().and_downcast::<gtk::TextView>() else {
+            return;
+        };
+        let ctrl = gesture
+            .current_event_state()
+            .contains(gtk::gdk::ModifierType::CONTROL_MASK);
+        if view.has_focus() && !ctrl {
+            return;
+        }
+        let (bx, by) = view.window_to_buffer_coords(gtk::TextWindowType::Widget, x as i32, y as i32);
+        let Some(iter) = view.iter_at_location(bx, by) else {
+            return;
+        };
+        let buffer = view.buffer();
+        let (start, end) = buffer.bounds();
+        let text = buffer.text(&start, &end, false);
+        let at = iter.offset() as usize;
+        if let Some(link) = crate::linkify::links(&text)
+            .into_iter()
+            .find(|l| l.start <= at && at < l.end)
+        {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            open_uri(&view, &link.href);
+        }
+    });
+    view.add_controller(click);
+}

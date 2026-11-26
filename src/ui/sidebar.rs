@@ -257,6 +257,9 @@ impl Ui {
     /// The sidebar full or as a rail, at its width.
     fn apply_sidebar_shape(&self) {
         let rail = self.rail.get();
+        // Focus mode on Today: the sidebar steps aside.
+        let hidden = self.focus.get() && *self.page.borrow() == Page::Today;
+        self.sidebar_box.set_visible(!hidden);
         let palette = self.palette();
         self.sidebar_box.set_width_request(if rail {
             layout::RAIL
@@ -272,7 +275,7 @@ impl Ui {
         self.sidebar_search.set_visible(!rail);
         self.new_list_slot.set_visible(!rail);
         self.status_row.set_visible(!rail);
-        self.sidebar_grip.set_visible(!rail);
+        self.sidebar_grip.set_visible(!rail && !hidden);
         self.foot_row.set_halign(if rail {
             gtk::Align::Center
         } else {
