@@ -7,14 +7,44 @@
 //!
 //! - `click:Sign in` presses a button, toggles a check, opens a menu button
 //! - `fill:#email=someone@example.org` sets the text of a field
-//! - `enter:#password` presses Enter in a field
+//! - `enter:#password` presses Enter in a field; `enter:` in the focused one
+//! - `type:text` puts text in the focused field; `focus:#name` gives it,
+//!   `blur` takes it away
+//! - `key:#title=Return` sends a key to the key handlers of a widget, or of
+//!   the window with `key:window=Down` (add `+shift` or `+ctrl` for those)
 //! - `action:win.sync` activates an action; `action:win.go=today` with a string
+//! - `drag:row:<id>>sidebar:today` drops what a widget drags on another
+//!   widget (add ` below` to drop on its lower half)
+//! - `calendar:2026-12-01` picks a day in the calendar on screen
 //! - `wait:500` waits that many milliseconds more
 //! - `shot:name` saves a screenshot of the DINGENTEST monitor in `DINGEN_SHOTS`
 //! - `quit` closes the app
 
 use super::*;
+use glib::translate::IntoGlib;
+use std::collections::HashMap;
 use std::time::Duration;
+
+type Drop = Rc<dyn Fn(&str, bool)>;
+
+thread_local! {
+    /// What each draggable widget carries, and what each drop target does,
+    /// by widget name; filled while drawing.
+    static SOURCES: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
+    static TARGETS: RefCell<HashMap<String, Drop>> = RefCell::new(HashMap::new());
+}
+
+pub(super) fn register_source(name: &str, payload: &str) {
+    if !name.is_empty() {
+        SOURCES.with(|s| s.borrow_mut().insert(name.to_string(), payload.to_string()));
+    }
+}
+
+pub(super) fn register_target(name: &str, drop: Drop) {
+    if !name.is_empty() {
+        TARGETS.with(|t| t.borrow_mut().insert(name.to_string(), drop));
+    }
+}
 
 /// Every descendant of a widget, depth first, visible ones only.
 fn descendants(root: &gtk::Widget, out: &mut Vec<gtk::Widget>) {
@@ -66,7 +96,33 @@ fn matches(widget: &gtk::Widget, name: &str) -> bool {
 fn find(window: &gtk::Window, name: &str) -> Option<gtk::Widget> {
     let mut all = vec![];
     descendants(window.upcast_ref(), &mut all);
+    // `Home@sheet` looks only in an open sheet.
+    if let Some(name) = name.strip_suffix("@sheet") {
+        return all
+            .into_iter()
+            .filter(|w| w.is::<gtk::Popover>() && w.is_mapped())
+            .find_map(|popover| {
+                let mut inside = vec![];
+                descendants(&popover, &mut inside);
+                inside.into_iter().find(|w| w.is_mapped() && matches(w, name))
+            });
+    }
     all.into_iter().find(|w| w.is_mapped() && matches(w, name))
+}
+
+/// The text field with the focus (an entry, not its inner text).
+fn focused(window: &gtk::Window) -> Result<gtk::Widget, String> {
+    let mut widget = gtk::prelude::GtkWindowExt::focus(window).ok_or("nothing has the focus")?;
+    while widget.is::<gtk::Text>() {
+        widget = widget.parent().ok_or("a text without a field")?;
+    }
+    if let Some(entry) = widget
+        .parent()
+        .filter(|p| p.is::<gtk::Entry>() || p.is::<gtk::PasswordEntry>())
+    {
+        widget = entry;
+    }
+    Ok(widget)
 }
 
 fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
@@ -80,10 +136,15 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             } else if let Some(menu) = widget.downcast_ref::<gtk::MenuButton>() {
                 // A popover that hides itself is closed at once by the
                 // compositor on a window without the focus.
-                if let Some(popover) = menu.popover() {
-                    popover.set_autohide(false);
+                match menu.popover() {
+                    // A click on the button of an open sheet closes it.
+                    Some(popover) if popover.is_visible() => popover.popdown(),
+                    Some(popover) => {
+                        popover.set_autohide(false);
+                        menu.popup();
+                    }
+                    None => menu.popup(),
                 }
-                menu.popup();
             } else if let Some(button) = widget.downcast_ref::<gtk::Button>() {
                 button.emit_clicked();
             }
@@ -100,8 +161,25 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             }
         }
         "enter" => {
-            named(rest)?.emit_by_name::<()>("activate", &[]);
+            let widget = if rest.is_empty() {
+                focused(window)?
+            } else {
+                named(rest)?
+            };
+            widget.emit_by_name::<()>("activate", &[]);
         }
+        "type" => {
+            let widget = focused(window)?;
+            if let Some(view) = widget.downcast_ref::<gtk::TextView>() {
+                view.buffer().set_text(rest);
+            } else if let Some(editable) = widget.dynamic_cast_ref::<gtk::Editable>() {
+                editable.set_text(rest);
+            }
+        }
+        "focus" => {
+            named(rest)?.grab_focus();
+        }
+        "blur" => gtk::prelude::GtkWindowExt::set_focus(window, None::<&gtk::Widget>),
         "action" => {
             let (name, parameter) = match rest.split_once('=') {
                 Some((name, value)) => (name, Some(value.to_variant())),
@@ -114,6 +192,81 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             };
             let done = WidgetExt::activate_action(window, &full, parameter.as_ref()).ok();
             done.ok_or_else(|| format!("no action {name:?}"))?;
+        }
+        "drag" => {
+            let (from, to) = rest.split_once('>').ok_or("drag:<from>><to>")?;
+            let (to, below) = match to.strip_suffix(" below") {
+                Some(to) => (to, true),
+                None => (to, false),
+            };
+            let payload = SOURCES
+                .with(|s| s.borrow().get(from).cloned())
+                .ok_or_else(|| format!("nothing drags as {from:?}"))?;
+            let drop = TARGETS
+                .with(|t| t.borrow().get(to).cloned())
+                .ok_or_else(|| format!("nothing takes drops as {to:?}"))?;
+            drop(&payload, below);
+        }
+        "key" => {
+            let (name, key) = rest.split_once('=').ok_or("key:<widget>=<key>")?;
+            let mut state = gtk::gdk::ModifierType::empty();
+            let mut parts = key.split('+');
+            let key = parts.next().unwrap_or_default();
+            for part in parts {
+                state |= match part {
+                    "shift" => gtk::gdk::ModifierType::SHIFT_MASK,
+                    "ctrl" => gtk::gdk::ModifierType::CONTROL_MASK,
+                    _ => gtk::gdk::ModifierType::empty(),
+                };
+            }
+            let keyval = gtk::gdk::Key::from_name(key).ok_or_else(|| format!("no key {key:?}"))?;
+            let widget = if name == "window" {
+                window.clone().upcast()
+            } else {
+                named(name)?
+            };
+            let controllers = widget.observe_controllers();
+            let mut handled = false;
+            for i in 0..controllers.n_items() {
+                let Some(keys) = controllers.item(i).and_downcast::<gtk::EventControllerKey>() else {
+                    continue;
+                };
+                handled |= keys.emit_by_name::<bool>("key-pressed", &[&keyval.into_glib(), &0u32, &state]);
+                if handled {
+                    break;
+                }
+            }
+            if !handled {
+                return Err(format!("nobody took {key:?}"));
+            }
+        }
+        "size" => {
+            // The sizes of a widget and its ancestors, to find what takes room.
+            let mut widget = Some(named(rest)?);
+            while let Some(w) = widget {
+                eprintln!(
+                    "dev: size {} {:?} {}x{}",
+                    w.type_().name(),
+                    w.css_classes(),
+                    w.width(),
+                    w.height()
+                );
+                widget = w.parent();
+            }
+        }
+        "calendar" => {
+            let mut all = vec![];
+            descendants(window.upcast_ref(), &mut all);
+            let calendar = all
+                .into_iter()
+                .filter(|w| w.is_mapped())
+                .find_map(|w| w.downcast::<gtk::Calendar>().ok())
+                .ok_or("no calendar on screen")?;
+            let (y, m, d) = dingen_core::dates::split(rest).ok_or("calendar:<yyyy-mm-dd>")?;
+            let day = glib::DateTime::from_local(y as i32, m as i32, d as i32, 12, 0, 0.0)
+                .map_err(|e| e.to_string())?;
+            calendar.select_day(&day);
+            calendar.emit_by_name::<()>("day-selected", &[]);
         }
         "wait" => return Ok(rest.parse().ok()),
         "shot" => {

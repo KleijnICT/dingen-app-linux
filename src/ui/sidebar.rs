@@ -89,4 +89,10 @@ impl Ui {
             }
         }
     }
+
+    /// Opens Search (item 5 fills it in).
+    pub(super) fn open_search(self: &Rc<Self>) {}
+
+    /// Folds the sidebar to a rail of icons, or unfolds it.
+    pub(super) fn toggle_rail(self: &Rc<Self>) {}
 }

@@ -4,8 +4,13 @@ A native Linux client for [Dingen](https://github.com/KleijnICT/dingen-app), a
 self-hosted GTD task manager. It works with any Dingen server through the
 sync protocol and keeps a local replica, so it works offline.
 
-Status: early development. It reads: sign in to a server, sync, work offline
-and look at every list, area and project. Changing tasks comes next (step 4).
+Status: version 1.0.0-beta.2-dev, on its way to doing everything the web app
+1.0.0-beta.2 does (`PARITY.md`). It signs in, syncs, works offline, and reads
+and writes: tasks with every field, checklists, repeats, projects, areas,
+headings and tags, with drag and drop and several tasks at once.
+
+Every change is written to the local replica at once and synced 300 ms later
+(a burst of edits makes one sync).
 
 ## Technology
 
@@ -55,11 +60,20 @@ Dingen server; the app remembers the choice and the address.
 
 ## Keys
 
-| Key              | Does                 |
-| ---------------- | -------------------- |
-| `Ctrl+R` or `F5` | Sync now             |
-| `Esc`            | Close the task panel |
-| `Ctrl+Q`         | Quit                 |
+As in the web app, plus a few for the desktop.
+
+| Key                        | Does                                                  |
+| -------------------------- | ----------------------------------------------------- |
+| `n`                        | New task where you are (Inbox from a list)            |
+| `Enter` in a new title     | Save it and start the next one; on an empty one, stop |
+| `↑` / `↓`                  | Move through the list (the open panel follows)        |
+| `Shift+↑` / `Shift+↓`      | Select a range                                        |
+| `Enter`                    | Open the selected task                                |
+| `Esc`                      | Close the panel, then clear the selection             |
+| `Backspace` / `Delete`     | Delete the selected task (several: asks first)        |
+| Click, `Ctrl`+click, `Shift`+click, double click | Select, add or remove one, select a range, open |
+| `Ctrl+R` or `F5`           | Sync now                                              |
+| `Ctrl+Q`                   | Quit                                                  |
 
 ## Where things are kept
 
@@ -70,6 +84,13 @@ Dingen server; the app remembers the choice and the address.
   `~/.config/dingen/prefs.json`.
 - The session token: the system keyring, never a file. Without a keyring the
   app works, and asks you to sign in again the next time.
+
+## Developing
+
+Debug builds can be driven without a pointer, for screenshots on a monitor
+nobody watches: `DINGEN_PAGE` opens a list, project or area by name,
+`DINGEN_TASK` a task by title, and `DINGEN_DO` runs a script of steps
+(`click:`, `fill:`, `key:`, `drag:`, `shot:`, …; see `src/ui/dev.rs`).
 
 ## Icons
 

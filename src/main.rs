@@ -1,5 +1,6 @@
 //! Dingen for Linux.
 
+mod edit;
 mod i18n;
 mod icons;
 mod prefs;
@@ -29,6 +30,5 @@ fn main() -> glib::ExitCode {
     app.add_action(&quit);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("win.sync", &["<Control>r", "F5"]);
-    app.set_accels_for_action("win.close-panel", &["Escape"]);
     app.run()
 }

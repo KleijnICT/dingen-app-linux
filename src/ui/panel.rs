@@ -1,165 +1,1522 @@
-//! The task panel on the right.
+//! The task panel on the right: every field of the open task, saved as it
+//! changes. Only the title and OK always show; every other field shows with
+//! a value, or once it is added from the Add row (the web app's
+//! `fieldLayout`).
 
+use super::pages::notes_view;
+use super::rows::Spot;
+use super::sheets::{chip, chip_row, date_button, title_or, MenuItem};
 use super::*;
+use crate::edit::{self, Op};
+use dingen_core::actions::Action;
+use serde_json::{json, Value};
 
-impl Ui {
-    pub(super) fn render_panel(self: &Rc<Self>, account: &Account, today: &str) {
-        let open = self.open_task.borrow().clone();
-        let Some(task) = open
-            .as_deref()
-            .and_then(|id| account.task(id))
-            .filter(|t| !t.deleted)
-        else {
-            *self.open_task.borrow_mut() = None;
-            self.panel.set_reveal_child(false);
-            return;
-        };
-        let palette = self.palette();
-        clear(&self.panel_body);
+/// The optional fields, in the order of the Add row.
+const FIELDS: [(&str, &str, &str); 9] = [
+    // (field, label in the Add row, its tooltip)
+    ("notes", "Notes", "Add notes"),
+    ("checklist", "Checklist", "Add checklist"),
+    ("when", "When", "Plan when"),
+    ("time", "Reminder", "Add reminder"),
+    ("deadline", "Deadline", "Add deadline"),
+    ("repeat", "Repeat", "Add repeat"),
+    ("duration", "Duration", "Add duration"),
+    ("list", "List", "Move to a list"),
+    ("tags", "Tags", "Add tags"),
+];
 
-        // The head says where the task lives: project › heading, or area.
-        let mut place = Self::place_of(account, task).unwrap_or_default();
-        if let Some(heading) = task
-            .heading_id
-            .as_deref()
-            .and_then(|id| account.headings.iter().find(|h| h.id == id))
-        {
-            place.push_str(&format!(" › {}", heading.title));
+/// Which fields have a value.
+pub(super) fn has_value(field: &str, task: &Task, checklist: usize) -> bool {
+    match field {
+        "notes" => !task.notes.trim().is_empty(),
+        "checklist" => checklist > 0,
+        "when" => task.when != When::Inbox,
+        "time" => task.reminder.is_some(),
+        "deadline" => task.deadline.is_some(),
+        "repeat" => task.template_id.is_some(),
+        "duration" => task.duration.is_some(),
+        "list" => task.project_id.is_some() || task.area_id.is_some(),
+        "tags" => !task.tag_ids.is_empty(),
+        _ => false,
+    }
+}
+
+/// Whether a field can apply: a reminder needs a date, and only an open task
+/// can start repeating.
+fn applies(field: &str, task: &Task, checklist: usize) -> bool {
+    match field {
+        "time" => task.when.date().is_some(),
+        "repeat" => task.is_open() || has_value("repeat", task, checklist),
+        _ => true,
+    }
+}
+
+/// The fields shown and the ones offered in the Add row.
+pub(super) fn field_layout(
+    task: &Task,
+    added: &[&str],
+    checklist: usize,
+) -> (Vec<&'static str>, Vec<&'static str>) {
+    let mut shown = vec![];
+    let mut addable = vec![];
+    for (field, _, _) in FIELDS {
+        if !applies(field, task, checklist) {
+            continue;
         }
-        self.panel_crumb.set_text(&place);
-
-        let head = row_box(10);
-        let check = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        check.add_css_class("check");
-        check.set_valign(gtk::Align::Start);
-        check.set_margin_top(3);
-        if !task.is_open() {
-            check.add_css_class("done");
+        if has_value(field, task, checklist) || added.contains(&field) {
+            shown.push(field);
+        } else {
+            addable.push(field);
         }
-        head.append(&check);
-        let title = label(&task.title, &["panel-title"]);
-        title.set_wrap(true);
-        title.set_selectable(true);
-        flexible(&title);
-        head.append(&title);
-        self.panel_body.append(&head);
+    }
+    (shown, addable)
+}
 
-        if !task.notes.is_empty() {
-            let notes = label(&task.notes, &["panel-notes"]);
-            notes.set_wrap(true);
-            flexible(&notes);
-            notes.set_selectable(true);
-            self.panel_body.append(&notes);
-        }
-
-        let field = |name: &str, value: &str| {
-            let row = row_box(8);
-            row.add_css_class("field-row");
-            let name = label(tr_dynamic(name), &["field-label"]);
-            name.set_valign(gtk::Align::Start);
-            row.append(&name);
-            let value = label(value, &[]);
-            value.set_wrap(true);
-            flexible(&value);
-            row.append(&value);
-            self.panel_body.append(&row);
-        };
-        let when = match &task.when {
-            When::Inbox => tr("Inbox").to_string(),
-            When::Anytime => tr("Anytime").to_string(),
-            When::Someday => tr("Someday").to_string(),
-            When::Date(date) => date_words(date, today),
-        };
-        match task.status.as_str() {
-            "open" => field("When", &when),
-            status => {
-                let name = if status == "canceled" {
-                    "Canceled"
-                } else {
-                    "Completed"
-                };
-                let day = task
-                    .completed_at
-                    .as_deref()
-                    .map(day_of_instant)
-                    .unwrap_or_default();
-                field(name, &date_words(&day, today));
-            }
-        }
-        if let Some(part) = task.daypart.as_deref().filter(|_| task.when.date().is_some()) {
+/// "Today", "Friday 27 November · afternoon", "Someday".
+fn when_text(task: &Task, today: &str) -> String {
+    let base = match &task.when {
+        When::Date(date) if date.as_str() <= today => tr("Today").to_string(),
+        When::Date(date) => date_words(date, today),
+        When::Inbox => tr("Inbox").to_string(),
+        When::Anytime => tr("Anytime").to_string(),
+        When::Someday => tr("Someday").to_string(),
+    };
+    match task.daypart.as_deref().filter(|_| task.when.date().is_some()) {
+        Some(part) => {
             let name = match part {
                 "morning" => "Morning",
                 "afternoon" => "Afternoon",
                 _ => "Evening",
             };
-            field("Daypart", tr_dynamic(name));
+            format!("{base} · {}", tr(name).to_lowercase())
         }
-        if let Some(deadline) = task.deadline.as_deref() {
-            field("Deadline", &date_words(deadline, today));
+        None => base,
+    }
+}
+
+/// A row of the panel: a muted word, and the value next to it.
+fn field_row(name: &str, value: &impl IsA<gtk::Widget>) -> gtk::Box {
+    let row = row_box(0);
+    row.add_css_class("panel-field");
+    let label = label(name, &["panel-field-label"]);
+    label.set_valign(gtk::Align::Start);
+    label.set_width_request(88);
+    row.append(&label);
+    value.as_ref().set_hexpand(true);
+    row.append(value);
+    row
+}
+
+fn section(title: &str, count: Option<String>) -> gtk::Box {
+    let section = column(2);
+    section.add_css_class("panel-section");
+    let head = row_box(8);
+    head.add_css_class("panel-section-label");
+    let name = label(title, &[]);
+    name.set_hexpand(true);
+    head.append(&name);
+    if let Some(count) = count {
+        head.append(&label(&count, &["panel-section-count"]));
+    }
+    section.append(&head);
+    section
+}
+
+fn small_x(palette: &Palette, tooltip: &str, name: &str) -> gtk::Button {
+    let button = gtk::Button::new();
+    button.set_child(Some(&icon("x", palette.get("muted"), 14)));
+    button.add_css_class("icon-button");
+    button.add_css_class("small");
+    button.set_tooltip_text(Some(tooltip));
+    button.set_widget_name(name);
+    button.set_valign(gtk::Align::Center);
+    button
+}
+
+impl Ui {
+    pub(super) fn render_panel(self: &Rc<Self>, account: &Account, today: &str) {
+        let open = self.open_task.borrow().clone();
+        let task = open
+            .as_deref()
+            .and_then(|id| account.task(id))
+            .filter(|t| !t.deleted);
+        let Some(task) = task else {
+            // A task just made is on its way from the worker.
+            if open.is_some() && *self.pending.borrow() == open {
+                return;
+            }
+            if open.is_some() {
+                *self.open_task.borrow_mut() = None;
+                *self.capture.borrow_mut() = None;
+                self.added.borrow_mut().clear();
+            }
+            self.panel.set_reveal_child(false);
+            return;
+        };
+        let task = task.clone();
+        let palette = self.palette();
+        clear(&self.panel_body);
+        clear(&self.panel_crumb);
+        clear(&self.panel_actions);
+        let id = task.id.clone();
+        let done = !task.is_open();
+
+        // The head: where the task lives, the menu and Close.
+        self.panel_crumb_for(account, &task);
+        self.panel_actions.append(&self.task_menu(&task));
+        let close = icon_button("x", tr("Close"), &palette);
+        close.set_widget_name("panel:close");
+        close.set_action_name(Some("win.close-panel"));
+        self.panel_actions.append(&close);
+
+        let editor = column(0);
+        editor.add_css_class("task-editor");
+        if done {
+            editor.add_css_class("done");
         }
-        if let Some(minutes) = task.duration {
-            field("Duration", &misc::format_duration(minutes, hour_unit()));
+        let head = row_box(10);
+        head.add_css_class("editor-head");
+        let check = gtk::Button::new();
+        check.add_css_class("check");
+        check.set_widget_name("panel:check");
+        check.set_valign(gtk::Align::Start);
+        check.set_margin_top(4);
+        check.set_tooltip_text(Some(if done {
+            tr("Mark as open")
+        } else {
+            tr("Mark as done")
+        }));
+        if done {
+            check.add_css_class("done");
+            check.set_child(Some(&icon("check", palette.get("on_accent"), 12)));
+        } else if task.when == When::Someday {
+            check.add_css_class("someday");
         }
-        if let Some(reminder) = task.reminder.as_ref().filter(|_| task.when.date().is_some()) {
-            let text = match reminder.days_before {
-                0 => reminder.time.clone(),
-                1 => tr("1 day before, {time}").replace("{time}", &reminder.time),
-                n => tr("{n} days before, {time}")
-                    .replace("{n}", &n.to_string())
-                    .replace("{time}", &reminder.time),
+        let (ui, tid) = (self.clone(), id.clone());
+        check.connect_clicked(move |_| ui.toggle(&tid));
+        head.append(&check);
+        head.append(&self.title_view(&task));
+        editor.append(&head);
+
+        let checklist = account.checklist_of(&id).len();
+        let added = self.added.borrow().clone();
+        let (shown, addable) = field_layout(&task, &added, checklist);
+        let has = |f: &str| shown.contains(&f);
+
+        if has("notes") {
+            let (ui, tid) = (self.clone(), id.clone());
+            let notes = notes_view("edit:notes", &task.notes, tr("Notes"), move |notes| {
+                ui.write(vec![edit::change_task(&tid, json!({ "notes": notes }))])
+            });
+            notes.add_css_class("editor-notes");
+            editor.append(&notes);
+        }
+        if has("checklist") {
+            editor.append(&self.checklist(account, &task));
+        }
+        let planning: Vec<&str> = ["when", "time", "deadline", "repeat", "duration"]
+            .into_iter()
+            .filter(|f| has(f))
+            .collect();
+        if !planning.is_empty() {
+            let part = section(tr("Planning"), None);
+            for field in planning {
+                let row = match field {
+                    "when" => field_row(tr("When"), &self.when_field(&task, today)),
+                    "time" => field_row(tr("Time"), &self.reminder_field(&task, today)),
+                    "deadline" => field_row(tr("Deadline"), &self.deadline_field(&task)),
+                    "repeat" => field_row(tr("Repeat"), &self.repeat_field(account, &task, today)),
+                    _ => field_row(tr("Duration"), &self.duration_field(&task)),
+                };
+                part.append(&row);
+            }
+            editor.append(&part);
+        }
+        if has("list") || has("tags") {
+            let part = section(tr("Organisation"), None);
+            if has("list") {
+                part.append(&field_row(tr("List"), &self.list_field(account, &task)));
+            }
+            if has("tags") {
+                let (ui, tid) = (self.clone(), id.clone());
+                let editor = self.tag_editor("task", task.tag_ids.clone(), move |mut ops, tag_ids| {
+                    ops.push(edit::change_task(&tid, json!({ "tagIds": tag_ids })));
+                    ui.write(ops);
+                });
+                part.append(&field_row(tr("Tags"), &editor));
+            }
+            editor.append(&part);
+        }
+
+        if !addable.is_empty() {
+            let row = chip_row();
+            row.add_css_class("panel-add");
+            for field in addable {
+                let (_, text, tooltip) = FIELDS
+                    .iter()
+                    .find(|(f, _, _)| *f == field)
+                    .copied()
+                    .unwrap_or_default();
+                let content = row_box(4);
+                content.append(&icon("plus", palette.get("muted"), 14));
+                content.append(&label(tr(text), &[]));
+                let button = gtk::Button::new();
+                button.set_child(Some(&content));
+                button.add_css_class("panel-add-button");
+                button.set_tooltip_text(Some(tr(tooltip)));
+                button.set_widget_name(&format!("add:{field}"));
+                let ui = self.clone();
+                button.connect_clicked(move |_| ui.add_field(field));
+                row.append(&button);
+            }
+            editor.append(&row);
+        }
+
+        let footer = row_box(0);
+        footer.add_css_class("panel-footer");
+        footer.set_halign(gtk::Align::End);
+        let ok = gtk::Button::with_label(tr("OK"));
+        ok.add_css_class("button-primary");
+        ok.add_css_class("panel-ok");
+        ok.set_widget_name("panel:ok");
+        ok.set_action_name(Some("win.close-panel"));
+        footer.append(&ok);
+        editor.append(&footer);
+        self.panel_body.append(&editor);
+        self.panel.set_reveal_child(true);
+    }
+
+    /// Adds a field from the Add row and gives it the focus; When and List
+    /// open their sheet.
+    fn add_field(self: &Rc<Self>, field: &'static str) {
+        self.added.borrow_mut().push(field);
+        let task = self.open_task.borrow().clone();
+        if field == "repeat" {
+            if let Some(task) = task
+                .as_deref()
+                .and_then(|id| self.account.borrow().task(id).cloned())
+            {
+                *self.repeat_draft.borrow_mut() =
+                    Some((task.id.clone(), edit::default_rule(&task, &today())));
+            }
+        }
+        if field == "time" {
+            // A reminder starts at the start of the daypart.
+            if let Some(task) = task
+                .as_deref()
+                .and_then(|id| self.account.borrow().task(id).cloned())
+            {
+                let fields = edit::reminder(&task, Some((0, misc::daypart_start(task.daypart.as_deref()))));
+                self.write(vec![edit::change_task(&task.id, Value::Object(fields))]);
+            }
+        }
+        *self.focus_next.borrow_mut() = Some(
+            match field {
+                "notes" => "edit:notes",
+                "checklist" => "edit:check-new",
+                "tags" => "edit:tags:task",
+                "duration" => "edit:duration",
+                "deadline" => "field:deadline",
+                _ => "",
+            }
+            .to_string(),
+        );
+        self.render();
+        let popup = match field {
+            "when" => Some("field:when"),
+            "list" => Some("field:list"),
+            "deadline" => Some("field:deadline"),
+            _ => None,
+        };
+        if let Some(name) = popup {
+            if let Some(button) = find_named(self.panel.upcast_ref(), name).and_downcast::<gtk::MenuButton>()
+            {
+                button.popup();
+            }
+        }
+    }
+
+    /// The title: Enter saves it; on a task just made with a title it makes
+    /// the next one (quick capture), else it closes the panel.
+    fn title_view(self: &Rc<Self>, task: &Task) -> gtk::TextView {
+        let view = gtk::TextView::new();
+        view.set_widget_name("edit:title");
+        view.add_css_class("editor-title");
+        view.set_wrap_mode(gtk::WrapMode::WordChar);
+        view.set_hexpand(true);
+        settle_height(&view);
+        view.set_accepts_tab(false);
+        view.buffer().set_text(&task.title);
+        let keys = gtk::EventControllerKey::new();
+        let ui = self.clone();
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key != gtk::gdk::Key::Return && key != gtk::gdk::Key::KP_Enter {
+                return glib::Propagation::Proceed;
+            }
+            let title = ui.commit_panel().unwrap_or_default();
+            let place = ui.capture.borrow().clone();
+            match place.filter(|_| !title.trim().is_empty()) {
+                Some(place) => ui.new_task_in(place),
+                None => {
+                    ui.close_panel();
+                    ui.render();
+                }
+            }
+            glib::Propagation::Stop
+        });
+        view.add_controller(keys);
+        let focus = gtk::EventControllerFocus::new();
+        let ui = self.clone();
+        focus.connect_leave(move |_| {
+            ui.commit_panel();
+        });
+        view.add_controller(focus);
+        view
+    }
+
+    /// Saves the title as typed; returns it.
+    pub(super) fn commit_panel(&self) -> Option<String> {
+        let id = self.open_task.borrow().clone()?;
+        let view = find_named(self.panel_body.upcast_ref(), "edit:title").and_downcast::<gtk::TextView>()?;
+        let buffer = view.buffer();
+        let (start, end) = buffer.bounds();
+        // A title is one line.
+        let typed = buffer.text(&start, &end, false).replace('\n', " ");
+        let current = self.account.borrow().task(&id).map(|t| t.title.clone());
+        if current.is_some_and(|c| c != typed) {
+            self.write(vec![edit::change_task(&id, json!({ "title": typed }))]);
+        }
+        // The notes as typed, too.
+        if let Some(notes) =
+            find_named(self.panel_body.upcast_ref(), "edit:notes").and_downcast::<gtk::TextView>()
+        {
+            let buffer = notes.buffer();
+            let (start, end) = buffer.bounds();
+            let text = buffer.text(&start, &end, false).to_string();
+            let saved = self.account.borrow().task(&id).map(|t| t.notes.clone());
+            if saved.is_some_and(|s| s != text) {
+                self.write(vec![edit::change_task(&id, json!({ "notes": text }))]);
+            }
+        }
+        Some(typed)
+    }
+
+    fn panel_crumb_for(self: &Rc<Self>, account: &Account, task: &Task) {
+        let palette = self.palette();
+        let containers = views::containers(account);
+        let step = |image: gtk::Widget, text: String, page: Page| {
+            let content = row_box(6);
+            content.append(&image);
+            let name = label(&text, &[]);
+            name.set_ellipsize(pango::EllipsizeMode::End);
+            content.append(&name);
+            let button = gtk::Button::new();
+            button.set_child(Some(&content));
+            button.add_css_class("button-quiet");
+            button.add_css_class("crumb");
+            let ui = self.clone();
+            button.connect_clicked(move |_| ui.go(page.clone()));
+            self.panel_crumb.append(&button);
+        };
+        if let Some(project) = task
+            .project_id
+            .as_deref()
+            .and_then(|id| account.project(id))
+            .filter(|p| !p.deleted)
+        {
+            let progress = containers
+                .progress_by_project
+                .get(&project.id)
+                .copied()
+                .unwrap_or(0.0);
+            let pie = progress_pie(progress, palette.get("accent"), project.when == When::Someday);
+            pie.set_content_width(14);
+            pie.set_content_height(14);
+            step(
+                pie.upcast(),
+                title_or(&project.title, "New project"),
+                Page::Project(project.id.clone()),
+            );
+            if let Some(heading) = task
+                .heading_id
+                .as_deref()
+                .and_then(|h| account.headings.iter().find(|x| x.id == h))
+                .filter(|h| !h.deleted && !h.title.is_empty())
+            {
+                self.panel_crumb
+                    .append(&label(&format!("› {}", heading.title), &["crumb"]));
+            }
+        } else if let Some(area) = task
+            .area_id
+            .as_deref()
+            .and_then(|id| account.area(id))
+            .filter(|a| !a.deleted)
+        {
+            let color = palette.area(area.color.as_deref()).to_string();
+            step(
+                area_icon(area.icon.as_deref(), &color, 14).upcast(),
+                title_or(&area.title, "New area"),
+                Page::Area(area.id.clone()),
+            );
+        }
+    }
+
+    /// Duplicate, convert to project, delete.
+    fn task_menu(self: &Rc<Self>, task: &Task) -> gtk::MenuButton {
+        let id = task.id.clone();
+        let mut items = vec![];
+        let (ui, tid) = (self.clone(), id.clone());
+        items.push(MenuItem::action("Duplicate", "copy", move || {
+            ui.commit_panel();
+            let before: HashSet<String> = ui.account.borrow().tasks.iter().map(|t| t.id.clone()).collect();
+            *ui.duplicate_from.borrow_mut() = Some(before);
+            ui.write(vec![Op::Act(Action::DuplicateTask { task_id: tid.clone() })]);
+        }));
+        // Not for a finished task or one occurrence of a repeating task.
+        if task.is_open() && task.template_id.is_none() {
+            let (ui, tid) = (self.clone(), id.clone());
+            items.push(MenuItem::action("Convert to project", "folder-plus", move || {
+                ui.commit_panel();
+                let before: HashSet<String> = ui
+                    .account
+                    .borrow()
+                    .projects
+                    .iter()
+                    .map(|p| p.id.clone())
+                    .collect();
+                ui.write(vec![Op::Act(Action::ConvertTaskToProject {
+                    task_id: tid.clone(),
+                })]);
+                ui.close_panel();
+                *ui.convert_from.borrow_mut() = Some(before);
+            }));
+        }
+        let (ui, tid) = (self.clone(), id.clone());
+        items.push(MenuItem::danger(
+            "Delete",
+            "Delete this task?",
+            Some("⌫"),
+            move || {
+                ui.close_panel();
+                ui.write(vec![Op::Act(Action::DeleteTask { task_id: tid.clone() })]);
+            },
+        ));
+        self.more_menu("Task actions", "panel:menu", items)
+    }
+
+    fn when_field(self: &Rc<Self>, task: &Task, today: &str) -> gtk::Widget {
+        let palette = self.palette();
+        let content = row_box(8);
+        if task.when.date().is_some_and(|d| d <= today) {
+            let evening = task.daypart.as_deref() == Some("evening");
+            content.append(&icon(
+                if evening { "moon" } else { "today" },
+                palette.get(if evening { "evening" } else { "today" }),
+                16,
+            ));
+        }
+        content.append(&label(&when_text(task, today), &["field-button-text"]));
+        let (ui, id) = (self.clone(), task.id.clone());
+        self.sheet_button(&content, None, &["field-button"], "field:when", move |popover| {
+            let Some(task) = ui.account.borrow().task(&id).cloned() else {
+                return column(0).upcast();
             };
-            field("Reminder", &text);
+            let (ui2, id2) = (ui.clone(), id.clone());
+            ui.when_picker(
+                popover,
+                task.when.clone(),
+                task.daypart.clone(),
+                false,
+                move |when, daypart| {
+                    ui2.write(vec![edit::change_task(&id2, edit::when_fields(when, daypart))])
+                },
+            )
+        })
+        .upcast()
+    }
+
+    fn reminder_field(self: &Rc<Self>, task: &Task, today: &str) -> gtk::Widget {
+        let palette = self.palette();
+        let row = row_box(8);
+        let Some(date) = task.when.date().map(str::to_string) else {
+            return row.upcast();
+        };
+        let toggle = gtk::Button::new();
+        let content = row_box(4);
+        let on = task.reminder.is_some();
+        content.append(&icon(
+            "bell",
+            palette.get(if on { "on_accent" } else { "fg" }),
+            14,
+        ));
+        content.append(&label(tr("Reminder"), &[]));
+        toggle.set_child(Some(&content));
+        toggle.add_css_class("chip");
+        toggle.add_css_class("small");
+        toggle.set_widget_name("reminder:toggle");
+        if on {
+            toggle.add_css_class("active");
         }
+        let (ui, id) = (self.clone(), task.id.clone());
+        toggle.connect_clicked(move |_| {
+            let Some(task) = ui.account.borrow().task(&id).cloned() else {
+                return;
+            };
+            let wanted = match task.reminder {
+                Some(_) => None,
+                None => Some((0, misc::daypart_start(task.daypart.as_deref()))),
+            };
+            let fields = edit::reminder(&task, wanted);
+            ui.write(vec![edit::change_task(&id, Value::Object(fields))]);
+        });
+        row.append(&toggle);
+        if let Some(reminder) = task.reminder.clone() {
+            let day = dates::add_days(&date, -reminder.days_before).unwrap_or(date.clone());
+            let (ui, id, date2, time) = (self.clone(), task.id.clone(), date.clone(), reminder.time.clone());
+            row.append(&date_button(
+                self,
+                Some(&day),
+                "",
+                "reminder:day",
+                &["field-button"],
+                move |picked| {
+                    let Some(days) = dates::days_between(&picked, &date2).filter(|d| (0..=365).contains(d))
+                    else {
+                        return;
+                    };
+                    let Some(task) = ui.account.borrow().task(&id).cloned() else {
+                        return;
+                    };
+                    let fields = edit::reminder(&task, Some((days, &time)));
+                    ui.write(vec![edit::change_task(&id, Value::Object(fields))]);
+                },
+            ));
+            let time = gtk::Entry::new();
+            time.set_widget_name("edit:reminder-time");
+            time.set_text(&reminder.time);
+            time.set_width_chars(5);
+            time.set_max_width_chars(5);
+            time.add_css_class("chip");
+            time.add_css_class("small");
+            time.add_css_class("time-input");
+            time.set_tooltip_text(Some(tr("Reminder time")));
+            let (ui, id, days) = (self.clone(), task.id.clone(), reminder.days_before);
+            let save = move |entry: &gtk::Entry| {
+                let text = entry.text().trim().to_string();
+                // "9:30" is read as "09:30".
+                let text = match text.split_once(':') {
+                    Some((h, m)) if h.len() == 1 => format!("0{h}:{m}"),
+                    _ => text,
+                };
+                if !dates::is_time_of_day(&text) {
+                    return;
+                }
+                let Some(task) = ui.account.borrow().task(&id).cloned() else {
+                    return;
+                };
+                let fields = edit::reminder(&task, Some((days, &text)));
+                ui.write(vec![edit::change_task(&id, Value::Object(fields))]);
+            };
+            let on_enter = save.clone();
+            time.connect_activate(move |entry| on_enter(entry));
+            let focus = gtk::EventControllerFocus::new();
+            let field = time.clone();
+            focus.connect_leave(move |_| save(&field));
+            time.add_controller(focus);
+            row.append(&time);
+        }
+        let _ = today;
+        row.upcast()
+    }
+
+    fn deadline_field(self: &Rc<Self>, task: &Task) -> gtk::Widget {
+        let row = row_box(8);
+        let (ui, id) = (self.clone(), task.id.clone());
+        row.append(&date_button(
+            self,
+            task.deadline.as_deref(),
+            tr("Pick a date"),
+            "field:deadline",
+            &["field-button"],
+            move |date| ui.write(vec![edit::change_task(&id, json!({ "deadline": date }))]),
+        ));
+        if task.deadline.is_some() {
+            let clear_button = small_x(&self.palette(), tr("Remove deadline"), "deadline:clear");
+            let (ui, id) = (self.clone(), task.id.clone());
+            clear_button.connect_clicked(move |_| {
+                ui.write(vec![edit::change_task(&id, json!({ "deadline": null }))])
+            });
+            row.append(&clear_button);
+        }
+        row.upcast()
+    }
+
+    fn duration_field(self: &Rc<Self>, task: &Task) -> gtk::Widget {
+        let flow = chip_row();
+        for minutes in edit::DURATION_CHOICES {
+            let text = misc::format_duration(minutes, hour_unit());
+            let button = chip(&text, task.duration == Some(minutes), true);
+            button.set_widget_name(&format!("duration:{minutes}"));
+            let (ui, id, current) = (self.clone(), task.id.clone(), task.duration);
+            button.connect_clicked(move |_| {
+                let value = (current != Some(minutes)).then_some(minutes);
+                ui.write(vec![edit::change_task(&id, json!({ "duration": value }))]);
+            });
+            flow.append(&button);
+        }
+        let custom = task.duration.filter(|d| !edit::DURATION_CHOICES.contains(d));
+        let entry = gtk::Entry::new();
+        entry.set_widget_name("edit:duration");
+        entry.set_placeholder_text(Some(tr("other")));
+        entry.set_tooltip_text(Some(tr("Other duration, in minutes")));
+        entry.set_width_chars(6);
+        entry.set_max_width_chars(6);
+        entry.add_css_class("chip");
+        entry.add_css_class("small");
+        entry.add_css_class("duration-input");
+        if let Some(minutes) = custom {
+            entry.set_text(&misc::format_duration(minutes, hour_unit()));
+            entry.add_css_class("active");
+        }
+        let (ui, id, current) = (self.clone(), task.id.clone(), task.duration);
+        let save = move |entry: &gtk::Entry| {
+            let Some(minutes) = edit::parse_duration(&entry.text()) else {
+                return;
+            };
+            if Some(minutes) != current {
+                ui.write(vec![edit::change_task(&id, json!({ "duration": minutes }))]);
+            }
+        };
+        let on_enter = save.clone();
+        entry.connect_activate(move |entry| on_enter(entry));
+        let focus = gtk::EventControllerFocus::new();
+        let field = entry.clone();
+        focus.connect_leave(move |_| save(&field));
+        entry.add_controller(focus);
+        flow.append(&entry);
+        if task.duration.is_some() {
+            let clear_button = small_x(&self.palette(), tr("Remove duration"), "duration:clear");
+            let (ui, id) = (self.clone(), task.id.clone());
+            clear_button.connect_clicked(move |_| {
+                ui.write(vec![edit::change_task(&id, json!({ "duration": null }))])
+            });
+            flow.append(&clear_button);
+        }
+        flow.upcast()
+    }
+
+    fn list_field(self: &Rc<Self>, account: &Account, task: &Task) -> gtk::Widget {
+        let palette = self.palette();
+        let containers = views::containers(account);
+        let content = row_box(8);
+        let project = task.project_id.as_deref().and_then(|id| account.project(id));
+        let area = task
+            .area_id
+            .as_deref()
+            .and_then(|id| account.area(id))
+            .filter(|_| project.is_none());
+        let name = match (project, area) {
+            (Some(p), _) => {
+                let progress = containers.progress_by_project.get(&p.id).copied().unwrap_or(0.0);
+                let pie = progress_pie(progress, palette.get("accent"), p.when == When::Someday);
+                pie.set_content_width(14);
+                pie.set_content_height(14);
+                content.append(&pie);
+                let mut name = title_or(&p.title, "New project");
+                if let Some(heading) = task
+                    .heading_id
+                    .as_deref()
+                    .and_then(|h| account.headings.iter().find(|x| x.id == h))
+                {
+                    name.push_str(&format!(" › {}", title_or(&heading.title, "New heading")));
+                }
+                name
+            }
+            (None, Some(a)) => {
+                let color = palette.area(a.color.as_deref()).to_string();
+                content.append(&area_icon(a.icon.as_deref(), &color, 14));
+                title_or(&a.title, "New area")
+            }
+            _ => {
+                let none = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+                none.add_css_class("move-none");
+                none.set_valign(gtk::Align::Center);
+                content.append(&none);
+                tr("No project or area").to_string()
+            }
+        };
+        let text = label(&name, &["field-button-text"]);
+        text.set_wrap(true);
+        content.append(&text);
+        let (ui, id) = (self.clone(), task.id.clone());
+        self.sheet_button(&content, None, &["field-button"], "field:list", move |popover| {
+            ui.move_list(popover, vec![id.clone()], true)
+        })
+        .upcast()
+    }
+
+    fn repeat_field(self: &Rc<Self>, account: &Account, task: &Task, today: &str) -> gtk::Widget {
         let template = task
             .template_id
             .as_deref()
             .and_then(|id| account.task(id))
             .filter(|t| !t.deleted);
-        if let Some(text) = template.and_then(describe_repeat) {
-            field("Repeat", &text);
-        }
-        let tags: Vec<&str> = task
-            .tag_ids
-            .iter()
-            .filter_map(|id| account.tag(id))
-            .filter(|t| !t.deleted)
-            .map(|t| t.title.as_str())
-            .collect();
-        if !tags.is_empty() {
-            let row = row_box(8);
-            row.add_css_class("field-row");
-            row.append(&label(tr("Tags"), &["field-label"]));
-            let chips = row_box(6);
-            for tag in tags {
-                chips.append(&label(tag, &["chip"]));
+        let draft = self
+            .repeat_draft
+            .borrow()
+            .as_ref()
+            .filter(|(id, _)| *id == task.id)
+            .map(|(_, rule)| rule.clone());
+        let Some(rule) = draft else {
+            let palette = self.palette();
+            let content = row_box(6);
+            let on = template.is_some();
+            content.append(&icon(
+                "repeat",
+                palette.get(if on { "on_accent" } else { "fg" }),
+                13,
+            ));
+            let text = template
+                .and_then(describe_repeat)
+                .unwrap_or_else(|| tr("Repeat…").to_string());
+            content.append(&label(&text, &[]));
+            let button = gtk::Button::new();
+            button.set_child(Some(&content));
+            button.add_css_class("chip");
+            button.add_css_class("small");
+            button.set_widget_name("repeat:open");
+            if on {
+                button.add_css_class("active");
             }
-            row.append(&chips);
-            self.panel_body.append(&row);
+            let (ui, id, current) = (
+                self.clone(),
+                task.id.clone(),
+                template.and_then(|t| t.raw.get("repeat").cloned()),
+            );
+            let start = edit::default_rule(task, today);
+            button.connect_clicked(move |_| {
+                let rule = current
+                    .clone()
+                    .filter(|r| !r.is_null())
+                    .unwrap_or_else(|| start.clone());
+                *ui.repeat_draft.borrow_mut() = Some((id.clone(), rule));
+                ui.render();
+            });
+            button.set_halign(gtk::Align::Start);
+            return button.upcast();
+        };
+        self.repeat_form(task, template.is_some(), rule)
+    }
+
+    /// The repeat rule as a small form: every n units, on schedule or after
+    /// completion, weekdays, from, until, deadline days after.
+    fn repeat_form(self: &Rc<Self>, task: &Task, repeating: bool, rule: Value) -> gtk::Widget {
+        let form = column(8);
+        form.add_css_class("repeat-editor");
+        let id = task.id.clone();
+        let set = {
+            let (ui, id) = (self.clone(), id.clone());
+            move |key: &str, value: Value| {
+                if let Some((_, rule)) = ui.repeat_draft.borrow_mut().as_mut().filter(|(t, _)| *t == id) {
+                    rule[key] = value;
+                }
+                ui.render();
+            }
+        };
+        let text = |key: &str| rule.get(key).and_then(Value::as_str).map(str::to_string);
+        let unit = text("unit").unwrap_or_else(|| "week".into());
+        let basis = text("basis").unwrap_or_else(|| "schedule".into());
+
+        let line = row_box(8);
+        line.append(&label(tr("Every"), &[]));
+        let every = gtk::SpinButton::with_range(1.0, 999.0, 1.0);
+        every.set_widget_name("edit:repeat-every");
+        every.set_value(rule.get("every").and_then(Value::as_i64).unwrap_or(1) as f64);
+        let s = set.clone();
+        every.connect_value_changed(move |spin| s("every", json!(spin.value_as_int())));
+        line.append(&every);
+        let units = ["day", "week", "month", "year"];
+        let names: Vec<&str> = ["days", "weeks", "months", "years"]
+            .iter()
+            .map(|n| tr(n))
+            .collect();
+        let dropdown = gtk::DropDown::from_strings(&names);
+        dropdown.set_widget_name("repeat:unit");
+        dropdown.set_selected(units.iter().position(|u| *u == unit).unwrap_or(1) as u32);
+        let s = set.clone();
+        dropdown.connect_selected_notify(move |d| {
+            if let Some(unit) = units.get(d.selected() as usize) {
+                s("unit", json!(unit));
+            }
+        });
+        line.append(&dropdown);
+        form.append(&line);
+
+        let bases = chip_row();
+        for (key, name) in [("schedule", "On schedule"), ("completion", "After completion")] {
+            let button = chip(tr(name), basis == key, true);
+            button.set_widget_name(&format!("repeat:{key}"));
+            let s = set.clone();
+            button.connect_clicked(move |_| s("basis", json!(key)));
+            bases.append(&button);
+        }
+        form.append(&bases);
+
+        if unit == "week" && basis == "schedule" {
+            let chosen: Vec<i64> = rule
+                .get("weekdays")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_i64).collect())
+                .unwrap_or_default();
+            let days = chip_row();
+            // Monday first, as the calendar on the wall; 2026-11-01 is a Sunday.
+            for day in [1, 2, 3, 4, 5, 6, 0] {
+                let name = local_date(&format!("2026-11-{:02}", 1 + day))
+                    .and_then(|d| d.format("%a").ok())
+                    .map(String::from)
+                    .unwrap_or_default();
+                let button = chip(&name, chosen.contains(&day), true);
+                button.set_widget_name(&format!("repeat:day:{day}"));
+                let (s, chosen) = (set.clone(), chosen.clone());
+                button.connect_clicked(move |_| {
+                    let mut next = chosen.clone();
+                    match next.iter().position(|d| *d == day) {
+                        Some(at) => {
+                            next.remove(at);
+                        }
+                        None => next.push(day),
+                    }
+                    s("weekdays", json!(next));
+                });
+                days.append(&button);
+            }
+            form.append(&days);
         }
 
+        let line = row_box(8);
+        line.append(&label(tr("From"), &[]));
+        let s = set.clone();
+        line.append(&date_button(
+            self,
+            text("start").as_deref(),
+            "",
+            "repeat:start",
+            &["field-button"],
+            move |date| s("start", json!(date)),
+        ));
+        form.append(&line);
+        let line = row_box(8);
+        line.append(&label(tr("Until"), &[]));
+        let s = set.clone();
+        line.append(&date_button(
+            self,
+            text("until").as_deref(),
+            tr("no end"),
+            "repeat:until",
+            &["field-button"],
+            move |date| s("until", json!(date)),
+        ));
+        if text("until").is_some() {
+            let clear_button = small_x(&self.palette(), tr("no end"), "repeat:until-clear");
+            let s = set.clone();
+            clear_button.connect_clicked(move |_| s("until", Value::Null));
+            line.append(&clear_button);
+        }
+        form.append(&line);
+        let line = row_box(8);
+        line.append(&label(tr("Deadline, days after"), &[]));
+        let days = gtk::Entry::new();
+        days.set_widget_name("edit:repeat-deadline");
+        days.set_width_chars(4);
+        days.set_max_width_chars(4);
+        days.set_placeholder_text(Some("–"));
+        days.add_css_class("chip");
+        days.add_css_class("small");
+        if let Some(n) = rule.get("deadlineDays").and_then(Value::as_i64) {
+            days.set_text(&n.to_string());
+        }
+        let s = set.clone();
+        let save = move |entry: &gtk::Entry| {
+            let text = entry.text();
+            let value = text.trim().parse::<i64>().ok().filter(|n| (0..=3650).contains(n));
+            s("deadlineDays", json!(value));
+        };
+        let on_enter = save.clone();
+        days.connect_activate(move |entry| on_enter(entry));
+        let focus = gtk::EventControllerFocus::new();
+        let field = days.clone();
+        focus.connect_leave(move |_| save(&field));
+        days.add_controller(focus);
+        line.append(&days);
+        form.append(&line);
+
+        let buttons = row_box(12);
+        let save = gtk::Button::with_label(tr("Save"));
+        save.add_css_class("link");
+        save.set_widget_name("repeat:save");
+        let (ui, tid) = (self.clone(), id.clone());
+        save.connect_clicked(move |_| {
+            let rule = ui.repeat_draft.borrow_mut().take().map(|(_, r)| r);
+            if let Some(rule) = rule {
+                ui.write(vec![Op::Act(Action::SetRepeat {
+                    task_id: tid.clone(),
+                    rule,
+                })]);
+            }
+            ui.render();
+        });
+        buttons.append(&save);
+        if repeating {
+            let stop = gtk::Button::with_label(tr("Stop repeating"));
+            stop.add_css_class("link");
+            stop.add_css_class("danger");
+            stop.set_widget_name("repeat:stop");
+            let (ui, tid) = (self.clone(), id.clone());
+            stop.connect_clicked(move |_| {
+                *ui.repeat_draft.borrow_mut() = None;
+                ui.added.borrow_mut().retain(|f| *f != "repeat");
+                ui.write(vec![Op::Act(Action::StopRepeat { task_id: tid.clone() })]);
+            });
+            buttons.append(&stop);
+        }
+        let cancel = gtk::Button::with_label(tr("Cancel"));
+        cancel.add_css_class("link");
+        cancel.set_widget_name("repeat:cancel");
+        let ui = self.clone();
+        cancel.connect_clicked(move |_| {
+            *ui.repeat_draft.borrow_mut() = None;
+            ui.added.borrow_mut().retain(|f| *f != "repeat");
+            ui.render();
+        });
+        buttons.append(&cancel);
+        form.append(&buttons);
+        form.upcast()
+    }
+
+    /// The checklist: tick, title, remove, and a field for the next item.
+    /// Enter in an item adds one below it; in the last one it goes to the
+    /// new field. Backspace in an empty item removes it.
+    fn checklist(self: &Rc<Self>, account: &Account, task: &Task) -> gtk::Box {
+        let palette = self.palette();
         let items = account.checklist_of(&task.id);
-        if !items.is_empty() {
-            self.panel_body
-                .append(&self.heading(tr("Checklist"), false, None));
-            for item in items {
-                let row = row_box(10);
-                row.add_css_class("field-row");
-                let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-                box_.add_css_class("check");
-                box_.add_css_class("small");
-                box_.set_valign(gtk::Align::Center);
-                if item.done {
-                    box_.add_css_class("done");
-                    box_.append(&icon("check", palette.get("on_accent"), 10));
+        let done = items.iter().filter(|i| i.done).count();
+        let count = (!items.is_empty()).then(|| {
+            tr("{done} of {total}")
+                .replace("{done}", &done.to_string())
+                .replace("{total}", &items.len().to_string())
+        });
+        let part = section(tr("Checklist"), count);
+        let tid = task.id.clone();
+        let last = items.last().map(|i| i.id.clone());
+        for item in &items {
+            let row = row_box(8);
+            row.add_css_class("checklist-item");
+            row.set_widget_name(&format!("item:{}", item.id));
+            if item.done {
+                row.add_css_class("done");
+            }
+            let check = gtk::Button::new();
+            check.add_css_class("check");
+            check.add_css_class("small");
+            check.set_valign(gtk::Align::Center);
+            check.set_widget_name(&format!("item-check:{}", item.id));
+            check.set_tooltip_text(Some(if item.done {
+                tr("Mark item as open")
+            } else {
+                tr("Mark item as done")
+            }));
+            if item.done {
+                check.add_css_class("done");
+                check.set_child(Some(&icon("check", palette.get("on_accent"), 10)));
+            }
+            let (ui, iid, now) = (self.clone(), item.id.clone(), item.done);
+            check.connect_clicked(move |_| {
+                ui.write(vec![edit::change("checklistItem", &iid, json!({ "done": !now }))])
+            });
+            row.append(&check);
+            let entry = gtk::Entry::new();
+            entry.set_widget_name(&format!("edit:item:{}", item.id));
+            entry.set_text(&item.title);
+            entry.set_placeholder_text(Some(tr("Checklist item")));
+            entry.set_has_frame(false);
+            entry.add_css_class("checklist-input");
+            entry.set_hexpand(true);
+            let saved = item.title.clone();
+            let save = {
+                let (ui, tid, iid, saved) = (self.clone(), tid.clone(), item.id.clone(), saved.clone());
+                move |entry: &gtk::Entry| {
+                    let text = entry.text().to_string();
+                    if text != saved {
+                        let account = ui.account.borrow().clone();
+                        ui.write(edit::rename_item(&account, &tid, &iid, &text));
+                    }
                 }
-                row.append(&box_);
-                let text = label(&item.title, if item.done { &["item-done"] } else { &[] });
-                text.set_wrap(true);
-                flexible(&text);
-                row.append(&text);
-                self.panel_body.append(&row);
+            };
+            let (ui, tid2, iid, is_last, on_enter) = (
+                self.clone(),
+                tid.clone(),
+                item.id.clone(),
+                last.as_deref() == Some(item.id.as_str()),
+                save.clone(),
+            );
+            entry.connect_activate(move |entry| {
+                on_enter(entry);
+                if is_last {
+                    *ui.focus_next.borrow_mut() = Some("edit:check-new".into());
+                    ui.render();
+                } else {
+                    let new = dingen_core::ids::ulid();
+                    let account = ui.account.borrow().clone();
+                    *ui.focus_next.borrow_mut() = Some(format!("edit:item:{new}"));
+                    ui.write(edit::add_item(&account, &tid2, &new, "", Some(&iid)));
+                }
+            });
+            let focus = gtk::EventControllerFocus::new();
+            let field = entry.clone();
+            focus.connect_leave(move |_| save(&field));
+            entry.add_controller(focus);
+            let keys = gtk::EventControllerKey::new();
+            let previous = items
+                .iter()
+                .position(|i| i.id == item.id)
+                .and_then(|at| at.checked_sub(1))
+                .map(|at| items[at].id.clone());
+            let (ui, tid2, iid, field) = (self.clone(), tid.clone(), item.id.clone(), entry.clone());
+            keys.connect_key_pressed(move |_, key, _, _| {
+                if key == gtk::gdk::Key::BackSpace && field.text().is_empty() {
+                    let account = ui.account.borrow().clone();
+                    *ui.focus_next.borrow_mut() = previous.as_ref().map(|p| format!("edit:item:{p}"));
+                    ui.write(edit::remove_item(&account, &tid2, &iid));
+                    return glib::Propagation::Stop;
+                }
+                glib::Propagation::Proceed
+            });
+            entry.add_controller(keys);
+            row.append(&entry);
+            let remove = small_x(&palette, tr("Remove item"), &format!("item-remove:{}", item.id));
+            remove.add_css_class("checklist-remove");
+            let (ui, tid2, iid) = (self.clone(), tid.clone(), item.id.clone());
+            remove.connect_clicked(move |_| {
+                let account = ui.account.borrow().clone();
+                ui.write(edit::remove_item(&account, &tid2, &iid));
+            });
+            row.append(&remove);
+            self.drag_source(&row, format!("item:{}:{}", tid, item.id));
+            self.drop_target(
+                &row,
+                Spot::Item {
+                    task: tid.clone(),
+                    item: item.id.clone(),
+                },
+            );
+            part.append(&row);
+        }
+        let new_row = row_box(8);
+        new_row.add_css_class("checklist-new");
+        new_row.append(&icon("plus", palette.get("muted"), 14));
+        let entry = gtk::Entry::new();
+        entry.set_widget_name("edit:check-new");
+        entry.set_placeholder_text(Some(tr("New item")));
+        entry.set_has_frame(false);
+        entry.add_css_class("checklist-input");
+        entry.set_hexpand(true);
+        let append = {
+            let (ui, tid) = (self.clone(), tid.clone());
+            move |entry: &gtk::Entry| {
+                let title = entry.text().trim().to_string();
+                if title.is_empty() {
+                    return;
+                }
+                entry.set_text("");
+                let account = ui.account.borrow().clone();
+                *ui.focus_next.borrow_mut() = Some("edit:check-new".into());
+                ui.write(edit::add_item(
+                    &account,
+                    &tid,
+                    &dingen_core::ids::ulid(),
+                    &title,
+                    None,
+                ));
+            }
+        };
+        let on_enter = append.clone();
+        entry.connect_activate(move |entry| on_enter(entry));
+        let focus = gtk::EventControllerFocus::new();
+        let field = entry.clone();
+        focus.connect_leave(move |_| append(&field));
+        entry.add_controller(focus);
+        let keys = gtk::EventControllerKey::new();
+        let (ui, field) = (self.clone(), entry.clone());
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key == gtk::gdk::Key::BackSpace && field.text().is_empty() {
+                if let Some(last) = &last {
+                    *ui.focus_next.borrow_mut() = Some(format!("edit:item:{last}"));
+                    ui.render();
+                    return glib::Propagation::Stop;
+                }
+            }
+            if key == gtk::gdk::Key::Escape && !field.text().is_empty() {
+                field.set_text("");
+                return glib::Propagation::Stop;
+            }
+            glib::Propagation::Proceed
+        });
+        entry.add_controller(keys);
+        new_row.append(&entry);
+        part.append(&new_row);
+        part
+    }
+
+    /// Chips for the tags plus a field that suggests existing tags and makes
+    /// new ones. `change` gets the operations to make new tags and the new
+    /// list of tag ids.
+    pub(super) fn tag_editor(
+        self: &Rc<Self>,
+        key: &str,
+        current: Vec<String>,
+        change: impl Fn(Vec<Op>, Vec<String>) + 'static,
+    ) -> gtk::Widget {
+        let root = column(6);
+        root.add_css_class("tag-editor");
+        let state = Rc::new(RefCell::new(current));
+        let change: Rc<dyn Fn(Vec<Op>, Vec<String>)> = Rc::new(change);
+        fill_tag_editor(self, &root, key, &state, &change, "");
+        root.upcast()
+    }
+
+    /// Tags for several tasks at once: each tag on all of them, or off all.
+    pub(super) fn bulk_tags(self: &Rc<Self>, tasks: Vec<String>) -> gtk::Widget {
+        let root = column(4);
+        root.set_width_request(264);
+        fill_bulk_tags(self, &root, &Rc::new(tasks));
+        root.upcast()
+    }
+
+    /// A calendar for a deadline, and a way to remove it.
+    pub(super) fn deadline_picker(
+        self: &Rc<Self>,
+        popover: &gtk::Popover,
+        current: Option<&str>,
+        change: impl Fn(Option<String>) + 'static,
+    ) -> gtk::Widget {
+        let root = column(6);
+        let calendar = gtk::Calendar::new();
+        calendar.add_css_class("date-picker");
+        if let Some(day) = current.and_then(local_date) {
+            calendar.select_day(&day);
+        }
+        let change = Rc::new(change);
+        let (c, p) = (change.clone(), popover.clone());
+        calendar.connect_day_selected(move |calendar| {
+            if let Ok(text) = calendar.date().format("%Y-%m-%d") {
+                c(Some(text.to_string()));
+            }
+            p.popdown();
+        });
+        root.append(&calendar);
+        if current.is_some() {
+            let remove = gtk::Button::with_label(tr("Remove deadline"));
+            remove.add_css_class("button-quiet");
+            let p = popover.clone();
+            remove.connect_clicked(move |_| {
+                change(None);
+                p.popdown();
+            });
+            root.append(&remove);
+        }
+        root.upcast()
+    }
+}
+
+fn fill_tag_editor(
+    ui: &Rc<Ui>,
+    root: &gtk::Box,
+    key: &str,
+    state: &Rc<RefCell<Vec<String>>>,
+    change: &Rc<dyn Fn(Vec<Op>, Vec<String>)>,
+    typed: &str,
+) {
+    clear(root);
+    let account = ui.account.borrow().clone();
+    let palette = ui.palette();
+    let chips = chip_row();
+    for tag_id in state.borrow().iter() {
+        let Some(tag) = account.tag(tag_id).filter(|t| !t.deleted) else {
+            continue;
+        };
+        let content = row_box(2);
+        content.add_css_class("tag-chip");
+        content.append(&label(&tag.title, &[]));
+        let remove = gtk::Button::new();
+        remove.set_child(Some(&icon("x", palette.get("muted"), 12)));
+        remove.add_css_class("tag-remove");
+        remove.set_tooltip_text(Some(&tr("Remove tag {name}").replace("{name}", &tag.title)));
+        remove.set_widget_name(&format!("tag-remove:{}", tag.title));
+        let (ui2, root2, key2, state2, change2, tid) = (
+            ui.clone(),
+            root.clone(),
+            key.to_string(),
+            state.clone(),
+            change.clone(),
+            tag_id.clone(),
+        );
+        remove.connect_clicked(move |_| {
+            state2.borrow_mut().retain(|t| *t != tid);
+            change2(vec![], state2.borrow().clone());
+            fill_tag_editor(&ui2, &root2, &key2, &state2, &change2, "");
+        });
+        content.append(&remove);
+        chips.append(&content);
+    }
+    let entry = gtk::Entry::new();
+    entry.set_widget_name(&format!("edit:tags:{key}"));
+    entry.set_placeholder_text(Some(tr("Add tag…")));
+    entry.set_has_frame(false);
+    entry.add_css_class("tag-input");
+    entry.set_text(typed);
+    chips.append(&entry);
+    root.append(&chips);
+
+    // Existing tags that match what is typed, to pick with a click.
+    let suggestions = chip_row();
+    suggestions.add_css_class("tag-suggestions");
+    let fill_suggestions = {
+        let (ui, suggestions, state, root, key, change) = (
+            ui.clone(),
+            suggestions.clone(),
+            state.clone(),
+            root.clone(),
+            key.to_string(),
+            change.clone(),
+        );
+        move |typed: &str| {
+            suggestions.remove_all();
+            let typed = misc::normalize_tag(typed);
+            if typed.is_empty() {
+                suggestions.set_visible(false);
+                return;
+            }
+            let account = ui.account.borrow();
+            let mut tags: Vec<_> = account
+                .tags
+                .iter()
+                .filter(|t| {
+                    !t.deleted
+                        && !state.borrow().contains(&t.id)
+                        && misc::normalize_tag(&t.title).contains(&typed)
+                })
+                .collect();
+            tags.sort_by(|a, b| dingen_core::order::compare((&a.order, &a.id), (&b.order, &b.id)));
+            for tag in tags.into_iter().take(8) {
+                let button = chip(&tag.title, false, true);
+                button.set_widget_name(&format!("tag-suggest:{}", tag.title));
+                let (ui2, root2, key2, state2, change2, tid) = (
+                    ui.clone(),
+                    root.clone(),
+                    key.clone(),
+                    state.clone(),
+                    change.clone(),
+                    tag.id.clone(),
+                );
+                button.connect_clicked(move |_| {
+                    state2.borrow_mut().push(tid.clone());
+                    change2(vec![], state2.borrow().clone());
+                    fill_tag_editor(&ui2, &root2, &key2, &state2, &change2, "");
+                });
+                suggestions.append(&button);
+            }
+            suggestions.set_visible(suggestions.first_child().is_some());
+        }
+    };
+    fill_suggestions(typed);
+    root.append(&suggestions);
+    entry.connect_changed(move |entry| fill_suggestions(&entry.text()));
+    let add = {
+        let (ui, root, key, state, change) = (
+            ui.clone(),
+            root.clone(),
+            key.to_string(),
+            state.clone(),
+            change.clone(),
+        );
+        move |entry: &gtk::Entry| {
+            let typed = entry.text().to_string();
+            let account = ui.account.borrow().clone();
+            let Some((tag, create)) = edit::tag_for_name(&account, &typed, &dingen_core::ids::ulid()) else {
+                return;
+            };
+            if !state.borrow().contains(&tag) {
+                state.borrow_mut().push(tag);
+            }
+            change(create.into_iter().collect(), state.borrow().clone());
+            *ui.focus_next.borrow_mut() = Some(format!("edit:tags:{key}"));
+            fill_tag_editor(&ui, &root, &key, &state, &change, "");
+            if let Some(entry) = find_named(root.upcast_ref(), &format!("edit:tags:{key}")) {
+                entry.grab_focus();
             }
         }
-        self.panel.set_reveal_child(true);
+    };
+    entry.connect_activate(add);
+    let keys = gtk::EventControllerKey::new();
+    let (ui2, root2, key2, state2, change2, field) = (
+        ui.clone(),
+        root.clone(),
+        key.to_string(),
+        state.clone(),
+        change.clone(),
+        entry.clone(),
+    );
+    keys.connect_key_pressed(move |_, k, _, _| {
+        if k == gtk::gdk::Key::BackSpace && field.text().is_empty() && !state2.borrow().is_empty() {
+            state2.borrow_mut().pop();
+            change2(vec![], state2.borrow().clone());
+            *ui2.focus_next.borrow_mut() = Some(format!("edit:tags:{key2}"));
+            fill_tag_editor(&ui2, &root2, &key2, &state2, &change2, "");
+            return glib::Propagation::Stop;
+        }
+        if k == gtk::gdk::Key::Escape && !field.text().is_empty() {
+            field.set_text("");
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    entry.add_controller(keys);
+}
+
+fn fill_bulk_tags(ui: &Rc<Ui>, root: &gtk::Box, tasks: &Rc<Vec<String>>) {
+    clear(root);
+    let palette = ui.palette();
+    let account = ui.account.borrow().clone();
+    let entry = gtk::Entry::new();
+    entry.set_widget_name("edit:bulk-tags");
+    entry.set_placeholder_text(Some(tr("Add tag…")));
+    entry.add_css_class("field");
+    let (ui2, root2, tasks2) = (ui.clone(), root.clone(), tasks.clone());
+    entry.connect_activate(move |entry| {
+        let account = ui2.account.borrow().clone();
+        let Some((tag, create)) = edit::tag_for_name(&account, &entry.text(), &dingen_core::ids::ulid())
+        else {
+            return;
+        };
+        let mut ops: Vec<Op> = create.into_iter().collect();
+        for task in tasks2.iter().filter_map(|id| account.task(id)) {
+            if !task.tag_ids.contains(&tag) {
+                let mut ids = task.tag_ids.clone();
+                ids.push(tag.clone());
+                ops.push(edit::change_task(&task.id, json!({ "tagIds": ids })));
+            }
+        }
+        ui2.write(ops);
+        entry.set_text("");
+        let _ = &root2;
+    });
+    root.append(&entry);
+    let mut tags: Vec<_> = account.tags.iter().filter(|t| !t.deleted).collect();
+    tags.sort_by(|a, b| dingen_core::order::compare((&a.order, &a.id), (&b.order, &b.id)));
+    if tags.is_empty() {
+        let hint = label(tr("No tags yet. Type a name to add one."), &["sheet-text"]);
+        hint.set_wrap(true);
+        root.append(&hint);
+        return;
+    }
+    let list = column(0);
+    list.add_css_class("move-list");
+    for tag in tags {
+        let chosen: Vec<&Task> = tasks.iter().filter_map(|id| account.task(id)).collect();
+        let with = chosen.iter().filter(|t| t.tag_ids.contains(&tag.id)).count();
+        let all = with == chosen.len() && with > 0;
+        let content = row_box(8);
+        // A tick on all of them; a dash after the name on some of them.
+        let mark = icon("check", palette.get(if all { "accent" } else { "surface" }), 14);
+        content.append(&mark);
+        content.append(&label(&tag.title, &[]));
+        if with > 0 && !all {
+            content.append(&label("–", &["meta"]));
+        }
+        let button = gtk::Button::new();
+        button.set_child(Some(&content));
+        button.add_css_class("move-item");
+        button.set_widget_name(&format!("bulk-tag:{}", tag.title));
+        let (ui2, root2, tasks2, tag_id) = (ui.clone(), root.clone(), tasks.clone(), tag.id.clone());
+        button.connect_clicked(move |_| {
+            let account = ui2.account.borrow().clone();
+            let chosen: Vec<&Task> = tasks2.iter().filter_map(|id| account.task(id)).collect();
+            // On all of them, unless all have it already: then off all.
+            let all = chosen.iter().all(|t| t.tag_ids.contains(&tag_id));
+            let ops: Vec<Op> = chosen
+                .iter()
+                .filter_map(|t| {
+                    let mut ids = t.tag_ids.clone();
+                    if all {
+                        ids.retain(|x| *x != tag_id);
+                    } else if !ids.contains(&tag_id) {
+                        ids.push(tag_id.clone());
+                    } else {
+                        return None;
+                    }
+                    Some(edit::change_task(&t.id, json!({ "tagIds": ids })))
+                })
+                .collect();
+            ui2.write(ops);
+            // The sheet stays open; its marks follow once the worker has the change.
+            let (ui3, root3, tasks3) = (ui2.clone(), root2.clone(), tasks2.clone());
+            glib::timeout_add_local_once(std::time::Duration::from_millis(150), move || {
+                fill_bulk_tags(&ui3, &root3, &tasks3)
+            });
+        });
+        list.append(&button);
+    }
+    root.append(&list);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dingen_core::model::Obj;
+
+    fn task(fields: serde_json::Value) -> Task {
+        let mut o: Obj = json!({ "id": "t", "title": "x", "notes": "", "status": "open",
+            "when": { "kind": "inbox" }, "tagIds": [], "order": "a0" })
+        .as_object()
+        .cloned()
+        .unwrap();
+        o.extend(fields.as_object().cloned().unwrap());
+        Task::read(&o)
+    }
+
+    #[test]
+    fn fields_show_with_a_value_or_once_added() {
+        let plain = task(json!({}));
+        let (shown, addable) = field_layout(&plain, &[], 0);
+        assert!(shown.is_empty());
+        assert!(!addable.contains(&"time"), "a reminder needs a date");
+        let dated = task(json!({ "when": { "kind": "date", "date": "2026-11-26" }, "duration": 15 }));
+        let (shown, addable) = field_layout(&dated, &["notes"], 0);
+        assert_eq!(shown, ["notes", "when", "duration"]);
+        assert!(addable.contains(&"time"));
+        let done = task(json!({ "status": "completed" }));
+        let (_, addable) = field_layout(&done, &[], 0);
+        assert!(!addable.contains(&"repeat"), "only an open task starts repeating");
+    }
+
+    #[test]
+    fn when_reads_like_the_web_app() {
+        let today = "2026-11-26";
+        assert_eq!(
+            when_text(
+                &task(json!({ "when": { "kind": "date", "date": "2026-11-20" } })),
+                today
+            ),
+            tr("Today")
+        );
+        let evening = task(json!({ "when": { "kind": "date", "date": today }, "daypart": "evening" }));
+        assert_eq!(
+            when_text(&evening, today),
+            format!("{} · {}", tr("Today"), tr("Evening").to_lowercase())
+        );
+        assert_eq!(
+            when_text(&task(json!({ "when": { "kind": "someday" } })), today),
+            tr("Someday")
+        );
     }
 }

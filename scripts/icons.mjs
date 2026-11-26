@@ -26,7 +26,12 @@ const icons = {}
 for (const [, id, component] of record.slice(0, record.indexOf('\n}')).matchAll(/^\s*'?([a-z-]+)'?: ([A-Za-z0-9]+),$/gm)) {
   icons[`area/${id}`] = await fromLucide(kebab(component))
 }
-for (const name of ['search', 'bell', 'settings', 'log-out', 'refresh-cw', 'x', 'chevron-right']) {
+for (const name of [
+  'search', 'bell', 'settings', 'log-out', 'refresh-cw', 'x', 'chevron-right', 'chevron-down', 'chevron-left',
+  'ellipsis', 'plus', 'circle-plus', 'calendar-clock', 'folder-input', 'tag', 'trash', 'copy', 'folder-plus',
+  'list-plus', 'panel-left-close', 'panel-left-open', 'heading', 'rotate-ccw', 'circle-check', 'timer',
+  'corner-down-right', 'moon', 'text-search', 'palette',
+]) {
   icons[name] = await fromLucide(name)
 }
 

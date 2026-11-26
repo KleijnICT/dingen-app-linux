@@ -156,27 +156,6 @@ pub(super) fn describe_repeat(task: &Task) -> Option<String> {
     })
 }
 
-/// `tr` for a name that is one of a few known words.
-pub(super) fn tr_dynamic(name: &str) -> &'static str {
-    const WORDS: [&str; 14] = [
-        "When",
-        "Deadline",
-        "Daypart",
-        "Duration",
-        "Reminder",
-        "Repeat",
-        "Tags",
-        "Checklist",
-        "Notes",
-        "Canceled",
-        "Completed",
-        "Morning",
-        "Afternoon",
-        "Evening",
-    ];
-    WORDS.iter().find(|w| **w == name).map(|w| tr(w)).unwrap_or("")
-}
-
 /// Today's date in full, for under the title of Today.
 pub(super) fn date_words_long(today: &str) -> String {
     local_date(today)
@@ -206,4 +185,13 @@ pub(super) fn entry(placeholder: &str, purpose: gtk::InputPurpose) -> gtk::Entry
     entry.set_input_purpose(purpose);
     entry.add_css_class("field");
     entry
+}
+
+/// A wrapping text view measures its height before it knows its width, and
+/// comes out far too tall; measured again once it is shown, it fits.
+pub(super) fn settle_height(view: &gtk::TextView) {
+    view.connect_map(|view| {
+        let view = view.clone();
+        glib::idle_add_local_once(move || view.queue_resize());
+    });
 }

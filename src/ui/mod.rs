@@ -1,9 +1,11 @@
 //! The window: signing in, the sidebar, the lists and the task panel.
 //!
-//! This first version reads: it shows everything and changes nothing. The
-//! layout follows the web app (DESIGN.md): a sidebar of 220, a content column
-//! of at most 640 and a task panel of 420, each under a head of 48.
+//! The layout follows the web app (DESIGN.md): a sidebar of 220, a content
+//! column of at most 640 and a task panel of 420, each under a head of 48.
+//! Every change goes to the worker as operations (`edit.rs`); the window is
+//! redrawn from the account the worker sends back.
 
+use crate::edit::Place;
 use crate::i18n::{hour_unit, tr};
 use crate::icons::{area_icon, icon};
 use crate::prefs;
@@ -15,18 +17,23 @@ use dingen_core::model::{Account, Project, Task, When};
 use dingen_core::views::{self, Containers};
 use dingen_core::{dates, misc};
 use gtk::{gio, glib, pango};
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
 #[cfg(debug_assertions)]
 mod dev;
+mod keys;
 mod pages;
 mod panel;
+mod rows;
+mod sheets;
 mod sidebar;
 mod signin;
+mod tags;
 mod widgets;
+mod wrap;
 
 use signin::{build_signin, SignIn};
 use widgets::*;
@@ -72,11 +79,46 @@ struct Ui {
     content: gtk::Box,
     content_scroll: gtk::ScrolledWindow,
     panel: gtk::Revealer,
-    panel_crumb: gtk::Label,
+    panel_crumb: gtk::Box,
+    panel_actions: gtk::Box,
     panel_body: gtk::Box,
     account_label: gtk::Label,
 
     signin: Rc<SignIn>,
+    window: adw::ApplicationWindow,
+    /// The buttons of the page in the content head: new, when, move, tags.
+    toolbar: gtk::Box,
+
+    /// The selected tasks, in the order they were chosen, and where a range starts.
+    selection: RefCell<Vec<String>>,
+    anchor: RefCell<Option<String>>,
+    /// The task rows on screen, top to bottom.
+    rows: RefCell<Vec<String>>,
+    /// Just completed tasks that stay in their place for a moment.
+    lingering: RefCell<HashSet<String>>,
+    /// The open task was just made here: Enter in its title makes the next one.
+    capture: RefCell<Option<Place>>,
+    /// Something just made that the worker has not sent back yet.
+    pending: RefCell<Option<String>>,
+    /// The widget (by name) to give the focus after the next drawing.
+    focus_next: RefCell<Option<String>>,
+    /// Fields added to the open task's panel that have no value yet.
+    added: RefCell<Vec<&'static str>>,
+    /// The repeat rule being edited in the panel, for that task.
+    repeat_draft: RefCell<Option<(String, serde_json::Value)>>,
+    /// Entities made here that the worker has not sent back yet.
+    made: RefCell<Vec<(&'static str, dingen_core::model::Obj)>>,
+    /// Open sheets; while there are any, drawing waits (`dirty`).
+    sheets_open: Cell<u32>,
+    dirty: Cell<bool>,
+    /// The toolbar asks before deleting several tasks.
+    asking_delete: Cell<bool>,
+    /// A task was converted: its project (the one not in this set) opens.
+    convert_from: RefCell<Option<HashSet<String>>>,
+    /// A task was duplicated: its copy (the task not in this set) opens.
+    duplicate_from: RefCell<Option<HashSet<String>>>,
+    #[cfg(debug_assertions)]
+    developed: Cell<bool>,
 }
 
 impl Ui {
@@ -119,9 +161,59 @@ impl Ui {
                 }
             }
             Event::Account(account) => {
+                // Something made here is there once the worker has it.
+                let pending = self.pending.borrow().clone();
+                if pending.as_deref().is_some_and(|id| {
+                    account.task(id).is_some() || account.project(id).is_some() || account.area(id).is_some()
+                }) {
+                    *self.pending.borrow_mut() = None;
+                }
                 *self.account.borrow_mut() = *account;
+                // What was made here and is not in it yet stays shown.
+                self.made.borrow_mut().retain(|(entity_type, entity)| {
+                    let id = entity.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+                    let mut account = self.account.borrow_mut();
+                    let there = account.task(id).is_some()
+                        || account.project(id).is_some()
+                        || account.area(id).is_some()
+                        || account.headings.iter().any(|h| h.id == id)
+                        || account.tags.iter().any(|t| t.id == id)
+                        || account.checklist.iter().any(|c| c.id == id);
+                    if !there {
+                        account.add(entity_type, entity);
+                    }
+                    !there
+                });
                 #[cfg(debug_assertions)]
-                self.open_for_development();
+                if !self.developed.replace(true) {
+                    self.open_for_development();
+                }
+                let duplicated = self.duplicate_from.borrow_mut().take();
+                if let Some(before) = duplicated {
+                    let copy = self
+                        .account
+                        .borrow()
+                        .tasks
+                        .iter()
+                        .find(|t| !before.contains(&t.id) && !t.is_template())
+                        .map(|t| t.id.clone());
+                    if let Some(id) = copy {
+                        return self.open(&id);
+                    }
+                }
+                let converted = self.convert_from.borrow_mut().take();
+                if let Some(before) = converted {
+                    let new = self
+                        .account
+                        .borrow()
+                        .projects
+                        .iter()
+                        .find(|p| !before.contains(&p.id))
+                        .map(|p| p.id.clone());
+                    if let Some(id) = new {
+                        return self.go(Page::Project(id));
+                    }
+                }
                 self.render();
             }
             Event::Status(status) => {
@@ -160,7 +252,7 @@ impl Ui {
             *self.open_task.borrow_mut() = account
                 .tasks
                 .iter()
-                .find(|t| t.title == title && !t.is_template())
+                .find(|t| t.title == title && !t.is_template() && !t.deleted)
                 .map(|t| t.id.clone());
         }
     }
@@ -193,29 +285,176 @@ impl Ui {
 
     fn go(self: &Rc<Self>, page: Page) {
         *self.page.borrow_mut() = page;
-        *self.open_task.borrow_mut() = None;
+        self.close_panel();
+        self.selection.borrow_mut().clear();
         self.render();
         self.content_scroll.vadjustment().set_value(0.0);
     }
 
     fn render(self: &Rc<Self>) {
+        // An open sheet would close; drawing waits until it does.
+        if self.sheets_open.get() > 0 {
+            self.dirty.set(true);
+            return;
+        }
+        self.dirty.set(false);
+        let focus = self.saved_focus();
         let today = today();
         *self.drawn_on.borrow_mut() = today.clone();
-        let account = self.account.borrow();
+        let mut account = self.account.borrow().clone();
+        // Just completed tasks keep their place for a moment.
+        for id in self.lingering.borrow().iter() {
+            if let Some(task) = account.tasks.iter_mut().find(|t| &t.id == id) {
+                task.status = "open".into();
+            }
+        }
         // A page whose project or area is gone falls back to Today.
         let gone = match &*self.page.borrow() {
             Page::Project(id) => account.project(id).is_none_or(|p| p.deleted),
             Page::Area(id) => account.area(id).is_none_or(|a| a.deleted),
             _ => false,
         };
-        if gone {
+        if gone && self.pending.borrow().is_none() {
             *self.page.borrow_mut() = Page::Today;
         }
+        // Selected tasks that are gone are no longer selected.
+        self.selection
+            .borrow_mut()
+            .retain(|id| account.task(id).is_some_and(|t| !t.deleted));
         let containers = views::containers(&account);
         self.render_sidebar(&account, &containers, &today);
         self.render_content(&account, &containers, &today);
         self.render_panel(&account, &today);
+        self.render_toolbar(&account);
+        self.restore_focus(focus);
     }
+
+    /// The text field with the focus, by its name, with what is typed in it.
+    fn saved_focus(&self) -> Option<(String, String, i32)> {
+        let mut widget = gtk::prelude::GtkWindowExt::focus(&self.window)?;
+        loop {
+            let name = widget.widget_name();
+            if name.starts_with("edit:") {
+                return Some(match widget.downcast_ref::<gtk::TextView>() {
+                    Some(view) => {
+                        let buffer = view.buffer();
+                        let (start, end) = buffer.bounds();
+                        let cursor = buffer.iter_at_mark(&buffer.get_insert()).offset();
+                        (
+                            name.to_string(),
+                            buffer.text(&start, &end, false).to_string(),
+                            cursor,
+                        )
+                    }
+                    None => {
+                        let editable = widget.dynamic_cast_ref::<gtk::Editable>()?;
+                        (name.to_string(), editable.text().to_string(), editable.position())
+                    }
+                });
+            }
+            widget = widget.parent()?;
+        }
+    }
+
+    /// Gives the focus back after drawing, with the text as it was typed; or
+    /// to the widget asked for.
+    fn restore_focus(&self, saved: Option<(String, String, i32)>) {
+        let asked = self.focus_next.borrow_mut().take();
+        let name = asked.clone().or_else(|| saved.as_ref().map(|s| s.0.clone()));
+        let Some(name) = name else { return };
+        let Some(widget) = find_named(self.window.upcast_ref(), &name) else {
+            if asked.is_some() {
+                // Not drawn yet: try again after the next drawing.
+                *self.focus_next.borrow_mut() = asked;
+            }
+            return;
+        };
+        widget.grab_focus();
+        let Some((_, text, cursor)) = saved.filter(|s| s.0 == name && asked.is_none()) else {
+            return;
+        };
+        if let Some(view) = widget.downcast_ref::<gtk::TextView>() {
+            let buffer = view.buffer();
+            let (start, end) = buffer.bounds();
+            if buffer.text(&start, &end, false) != text {
+                buffer.set_text(&text);
+            }
+            buffer.place_cursor(&buffer.iter_at_offset(cursor));
+        } else if let Some(editable) = widget.dynamic_cast_ref::<gtk::Editable>() {
+            if editable.text() != text {
+                editable.set_text(&text);
+            }
+            editable.set_position(cursor);
+        }
+    }
+
+    /// Closes the task panel; what is typed in it is saved first.
+    fn close_panel(self: &Rc<Self>) {
+        let title = self.commit_panel();
+        // A task just made and left empty goes again.
+        let open = self.open_task.borrow().clone();
+        if let (Some(id), Some(_)) = (open, self.capture.borrow().as_ref()) {
+            let notes_empty = self.account.borrow().task(&id).is_none_or(|t| t.notes.is_empty());
+            if title.is_some_and(|t| t.trim().is_empty()) && notes_empty {
+                self.write(vec![crate::edit::Op::Act(
+                    dingen_core::actions::Action::DeleteTask { task_id: id },
+                )]);
+            }
+        }
+        *self.open_task.borrow_mut() = None;
+        *self.capture.borrow_mut() = None;
+        self.added.borrow_mut().clear();
+        *self.repeat_draft.borrow_mut() = None;
+    }
+
+    /// Opens a task in the panel.
+    fn open(self: &Rc<Self>, id: &str) {
+        if self.open_task.borrow().as_deref() != Some(id) {
+            self.close_panel();
+        }
+        *self.open_task.borrow_mut() = Some(id.to_string());
+        *self.selection.borrow_mut() = vec![id.to_string()];
+        *self.anchor.borrow_mut() = Some(id.to_string());
+        self.render();
+    }
+
+    /// A new, empty task where the user is, opened with its title to type.
+    fn new_task(self: &Rc<Self>) {
+        let place = match &*self.page.borrow() {
+            Page::Project(id) => Place::Project(id.clone()),
+            Page::Area(id) => Place::Area(id.clone()),
+            _ => Place::Inbox,
+        };
+        self.new_task_in(place);
+    }
+
+    fn new_task_in(self: &Rc<Self>, place: Place) {
+        self.close_panel();
+        let id = dingen_core::ids::ulid();
+        let op = crate::edit::new_task(&self.account.borrow(), &today(), &id, &place, None);
+        *self.pending.borrow_mut() = Some(id.clone());
+        *self.open_task.borrow_mut() = Some(id.clone());
+        *self.selection.borrow_mut() = vec![id.clone()];
+        *self.capture.borrow_mut() = Some(place);
+        *self.focus_next.borrow_mut() = Some("edit:title".into());
+        self.write(vec![op]);
+        self.render();
+    }
+}
+
+/// The first descendant with this widget name.
+fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if widget.widget_name() == name && widget.is_visible() {
+            return Some(widget);
+        }
+        if let Some(found) = find_named(&widget, name) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
 }
 
 /// Builds the window and starts the worker.
@@ -257,6 +496,13 @@ pub fn build(app: &adw::Application) {
     let sheet_content = column(4);
     sheet_content.set_width_request(240);
     sheet_content.append(&account_label);
+    let tags_button = gtk::Button::with_label(tr("Tags"));
+    tags_button.add_css_class("button-quiet");
+    tags_button.set_widget_name("settings:tags");
+    if let Some(child) = tags_button.child().and_downcast::<gtk::Label>() {
+        child.set_xalign(0.0);
+    }
+    sheet_content.append(&tags_button);
     sheet_content.append(&sign_out);
     let sheet = gtk::Popover::new();
     sheet.add_css_class("sheet");
@@ -304,6 +550,9 @@ pub fn build(app: &adw::Application) {
     let crumb = row_box(4);
     crumb.set_hexpand(true);
     content_head.append(&crumb);
+    let toolbar = row_box(2);
+    toolbar.add_css_class("toolbar");
+    content_head.append(&toolbar);
     let sync_button = icon_button("refresh-cw", tr("Sync now"), &palette);
     sync_button.set_action_name(Some("win.sync"));
     content_head.append(&sync_button);
@@ -330,13 +579,11 @@ pub fn build(app: &adw::Application) {
 
     // The task panel.
     let panel_head = pane_head();
-    let panel_crumb = label("", &["crumb"]);
-    flexible(&panel_crumb);
-    panel_crumb.set_ellipsize(pango::EllipsizeMode::End);
+    let panel_crumb = row_box(4);
+    panel_crumb.set_hexpand(true);
     panel_head.append(&panel_crumb);
-    let close = icon_button("x", tr("Close"), &palette);
-    close.set_action_name(Some("win.close-panel"));
-    panel_head.append(&close);
+    let panel_actions = row_box(2);
+    panel_head.append(&panel_actions);
     let panel_body = column(2);
     panel_body.add_css_class("panel-body");
     let panel_scroll = gtk::ScrolledWindow::builder()
@@ -397,15 +644,44 @@ pub fn build(app: &adw::Application) {
         content_scroll,
         panel,
         panel_crumb,
+        panel_actions,
         panel_body,
         account_label,
         signin: Rc::new(signin),
+        window: window.clone(),
+        toolbar,
+        selection: RefCell::new(vec![]),
+        anchor: RefCell::new(None),
+        rows: RefCell::new(vec![]),
+        lingering: RefCell::new(HashSet::new()),
+        capture: RefCell::new(None),
+        pending: RefCell::new(None),
+        focus_next: RefCell::new(None),
+        added: RefCell::new(vec![]),
+        repeat_draft: RefCell::new(None),
+        made: RefCell::new(vec![]),
+        sheets_open: Cell::new(0),
+        dirty: Cell::new(false),
+        asking_delete: Cell::new(false),
+        convert_from: RefCell::new(None),
+        duplicate_from: RefCell::new(None),
+        #[cfg(debug_assertions)]
+        developed: Cell::new(false),
     });
 
     // Signing in.
     let handle = ui.clone();
     ui.signin.connect(move |command| handle.send(command));
 
+    let (handle, popover, home) = (ui.clone(), sheet.clone(), sheet_content.clone());
+    tags_button.connect_clicked(move |_| {
+        let (popover2, home2) = (popover.clone(), home.clone());
+        let page = handle.tags_page(move || popover2.set_child(Some(&home2)));
+        popover.set_child(Some(&page));
+    });
+    // The sheet opens on its first page again.
+    let home = sheet_content.clone();
+    sheet.connect_closed(move |popover| popover.set_child(Some(&home)));
     let handle = ui.clone();
     sign_out.connect_clicked(move |_| {
         sheet.popdown();
@@ -420,11 +696,21 @@ pub fn build(app: &adw::Application) {
     let close_panel = gio::SimpleAction::new("close-panel", None);
     let handle = ui.clone();
     close_panel.connect_activate(move |_, _| {
-        if handle.open_task.borrow_mut().take().is_some() {
+        if handle.open_task.borrow().is_some() {
+            handle.close_panel();
             handle.render();
         }
     });
     window.add_action(&close_panel);
+    let new_task = gio::SimpleAction::new("new-task", None);
+    let handle = ui.clone();
+    new_task.connect_activate(move |_, _| {
+        if handle.session.borrow().is_some() {
+            handle.new_task();
+        }
+    });
+    window.add_action(&new_task);
+    keys::connect(&ui);
 
     // Events from the worker.
     let handle = ui.clone();
@@ -454,12 +740,10 @@ pub fn build(app: &adw::Application) {
     });
 
     // New colours: the icons are drawn in a colour, so everything is redrawn.
-    let (handle, sync_button, close, settings) =
-        (ui.clone(), sync_button.clone(), close.clone(), settings.clone());
+    let (handle, sync_button, settings) = (ui.clone(), sync_button.clone(), settings.clone());
     theme.on_change(move || {
         let palette = handle.palette();
         sync_button.set_child(Some(&icon("refresh-cw", palette.get("muted"), 18)));
-        close.set_child(Some(&icon("x", palette.get("muted"), 18)));
         settings.set_child(Some(&icon("settings", palette.get("muted"), 18)));
         handle.render();
     });

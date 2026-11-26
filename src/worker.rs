@@ -1,11 +1,17 @@
 //! Everything that waits: the network and the disk. It runs on its own thread,
 //! takes commands from the window and answers with events.
 
+use crate::edit::{self, Op};
 use crate::session::Session;
 use dingen_core::api::{Api, ApiError, Login, User};
 use dingen_core::model::Account;
 use dingen_core::replica::{Replica, ReplicaError};
-use std::sync::mpsc::Receiver;
+use dingen_core::{dates, hlc, ids};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant};
+
+/// How long after a local edit the changes go out: a burst of edits makes one sync.
+const SYNC_AFTER_EDIT: Duration = Duration::from_millis(300);
 
 pub enum Command {
     /// Open the stored session, if there is one.
@@ -19,6 +25,12 @@ pub enum Command {
         code: String,
     },
     Sync,
+    /// Local edits: each operation is written against the account as the
+    /// ones before it left it. `today` is the user's local date.
+    Write {
+        ops: Vec<Op>,
+        today: String,
+    },
     SignOut,
 }
 
@@ -57,6 +69,8 @@ struct Worker {
     replica: Option<Replica>,
     /// A sign-in that waits for its second step.
     pending: Option<(Api, String, String)>,
+    /// When the next sync is due after local edits.
+    sync_due: Option<Instant>,
 }
 
 fn sign_in_message(error: &ApiError) -> &'static str {
@@ -215,6 +229,24 @@ impl Worker {
         }
     }
 
+    /// Writes local edits to the replica, shows them at once and syncs a
+    /// moment later.
+    fn write(&mut self, ops: Vec<Op>, today: String) {
+        let Some(replica) = self.replica.as_mut() else {
+            return;
+        };
+        let now = dates::instant_from_ms(hlc::wall_now());
+        for op in &ops {
+            let Ok(account) = replica.account() else { break };
+            let writes = edit::writes(&account, &today, &now, op, &mut ids::ulid);
+            if let Err(error) = replica.write(&writes) {
+                eprintln!("writing failed: {error:?}");
+            }
+        }
+        self.show_account();
+        self.sync_due = Some(Instant::now() + SYNC_AFTER_EDIT);
+    }
+
     fn sign_out(&mut self) {
         if let Some(mut api) = self.api.take() {
             let _ = api.logout();
@@ -245,8 +277,24 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
             api: None,
             replica: None,
             pending: None,
+            sync_due: None,
         };
-        for command in commands {
+        loop {
+            let command = match worker.sync_due {
+                Some(due) => match commands.recv_timeout(due.saturating_duration_since(Instant::now())) {
+                    Ok(command) => command,
+                    Err(RecvTimeoutError::Timeout) => {
+                        worker.sync_due = None;
+                        worker.sync();
+                        continue;
+                    }
+                    Err(RecvTimeoutError::Disconnected) => break,
+                },
+                None => match commands.recv() {
+                    Ok(command) => command,
+                    Err(_) => break,
+                },
+            };
             match command {
                 Command::Start => worker.start(),
                 Command::SignIn {
@@ -255,7 +303,11 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                     password,
                 } => worker.sign_in(server, email, password),
                 Command::TwoStep { code } => worker.two_step(code),
-                Command::Sync => worker.sync(),
+                Command::Sync => {
+                    worker.sync_due = None;
+                    worker.sync();
+                }
+                Command::Write { ops, today } => worker.write(ops, today),
                 Command::SignOut => worker.sign_out(),
             }
         }
