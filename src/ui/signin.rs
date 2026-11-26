@@ -37,6 +37,9 @@ pub(super) enum Mode {
     Forgot,
 }
 
+/// How the sign-in screen hands a command to the worker.
+type SendCommand = Rc<dyn Fn(Command)>;
+
 pub(super) struct SignIn {
     pub(super) stack: gtk::Stack,
     pub(super) self_hosted: gtk::CheckButton,
@@ -63,6 +66,10 @@ pub(super) struct SignIn {
     recovery: Cell<bool>,
     /// What the chosen server offers, once it is known.
     status: RefCell<Option<dingen_core::rest::Status>>,
+    /// The demo accounts of a demo server, to sign in without a password.
+    demo_box: gtk::Box,
+    demo: RefCell<Vec<serde_json::Value>>,
+    send: RefCell<Option<SendCommand>>,
 }
 
 impl SignIn {
@@ -111,17 +118,25 @@ impl SignIn {
             "Already have an account? Sign in"
         }));
         self.back_link.set_visible(mode == Mode::Forgot);
+        self.demo_box
+            .set_visible(mode == Mode::SignIn && !self.demo.borrow().is_empty());
         show_error(&self.error, None);
         self.notice.set_visible(false);
     }
 
     /// What the server offers: a fresh server goes straight to its first account.
-    pub(super) fn show_status(&self, server: &str, status: Option<dingen_core::rest::Status>) {
+    pub(super) fn show_status(
+        &self,
+        server: &str,
+        status: Option<dingen_core::rest::Status>,
+        demo: Vec<serde_json::Value>,
+    ) {
         if self.chosen_server().as_deref() != Some(server) {
             return;
         }
         let first = status.as_ref().is_some_and(|s| !s.has_users);
         *self.status.borrow_mut() = status;
+        self.fill_demo(server, demo);
         let mode = if first { Mode::Register } else { self.mode.get() };
         self.set_mode(mode);
     }
@@ -202,7 +217,53 @@ impl SignIn {
     }
 
     /// Wires the forms to the worker.
+    /// The demo accounts as buttons, as on the web app's sign-in screen.
+    fn fill_demo(&self, server: &str, accounts: Vec<serde_json::Value>) {
+        clear(&self.demo_box);
+        if !accounts.is_empty() {
+            self.demo_box
+                .append(&label(tr("Demo accounts"), &["signin-demo-title"]));
+        }
+        for account in &accounts {
+            let email = account["email"].as_str().unwrap_or_default().to_string();
+            let content = column(2);
+            content.append(&label(
+                &tr("Sign in as {name}").replace("{name}", account["name"].as_str().unwrap_or(&email)),
+                &[],
+            ));
+            if let Some(description) = account["description"].as_str() {
+                content.append(&label(description, &["settings-hint"]));
+            }
+            let button = gtk::Button::new();
+            button.set_child(Some(&content));
+            button.add_css_class("demo-account");
+            button.set_widget_name(&format!("demo:{email}"));
+            let (send, server) = (self.send.borrow().clone(), server.to_string());
+            button.connect_clicked(move |_| {
+                if let Some(send) = &send {
+                    send(Command::DemoSignIn {
+                        server: server.clone(),
+                        email: email.clone(),
+                    });
+                }
+            });
+            self.demo_box.append(&button);
+        }
+        if !accounts.is_empty() {
+            let note = label(
+                tr("This is a demo server. All data resets on every deployment."),
+                &["settings-hint"],
+            );
+            note.set_wrap(true);
+            self.demo_box.append(&note);
+        }
+        *self.demo.borrow_mut() = accounts;
+        self.demo_box
+            .set_visible(self.mode.get() == Mode::SignIn && !self.demo.borrow().is_empty());
+    }
+
     pub(super) fn connect(self: &Rc<Self>, send: impl Fn(Command) + Clone + 'static) {
+        *self.send.borrow_mut() = Some(Rc::new(send.clone()));
         let s = self.clone();
         let send_form = send.clone();
         let submit = move || {
@@ -416,6 +477,10 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     password_form.append(&register_link);
     password_form.append(&back_link);
     password_form.append(&self_hosted);
+    let demo_box = column(8);
+    demo_box.add_css_class("demo-accounts");
+    demo_box.set_visible(false);
+    password_form.append(&demo_box);
 
     let code_form = form();
     let code_intro = intro_label(tr("Enter the 6-digit code from your authenticator app."));
@@ -479,6 +544,9 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
             mode: Cell::new(Mode::SignIn),
             recovery: Cell::new(false),
             status: RefCell::new(None),
+            demo_box,
+            demo: RefCell::new(vec![]),
+            send: RefCell::new(None),
         },
     )
 }

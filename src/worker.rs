@@ -35,6 +35,11 @@ pub enum Command {
         password: String,
         invite: Option<String>,
     },
+    /// Signs in as a demo account of a demo server, without a password.
+    DemoSignIn {
+        server: String,
+        email: String,
+    },
     /// Asks for a reset link by mail.
     Forgot {
         server: String,
@@ -87,6 +92,8 @@ pub enum Event {
     ServerStatus {
         server: String,
         status: Option<dingen_core::rest::Status>,
+        /// The demo accounts of a demo server (`{email, name, description}`).
+        demo: Vec<serde_json::Value>,
     },
     /// The answer to a `Command::Rest`.
     Rest {
@@ -297,12 +304,29 @@ impl Worker {
             .ok()
             .filter(|h| h.usable())
             .and_then(|_| api.status().ok());
-        self.send(Event::ServerStatus { server, status });
+        let demo = match &status {
+            Some(s) if s.demo => api
+                .demo_accounts()
+                .ok()
+                .and_then(|a| a["accounts"].as_array().cloned())
+                .unwrap_or_default(),
+            _ => vec![],
+        };
+        self.send(Event::ServerStatus { server, status, demo });
     }
 
     fn register(&mut self, server: String, email: String, password: String, invite: Option<String>) {
         let mut api = Api::new(&server, None);
         match api.register(&email, &password, invite.as_deref()) {
+            Ok(Login::SignedIn { user, token, .. }) => self.signed_in(api, user, token, None),
+            Ok(Login::TwoStep { .. }) => self.failed_sign_in(&server, &email, "Signing in failed."),
+            Err(error) => self.failed_sign_in(&server, &email, sign_in_message(&error)),
+        }
+    }
+
+    fn demo_sign_in(&mut self, server: String, email: String) {
+        let mut api = Api::new(&server, None);
+        match api.demo_sign_in(&email) {
             Ok(Login::SignedIn { user, token, .. }) => self.signed_in(api, user, token, None),
             Ok(Login::TwoStep { .. }) => self.failed_sign_in(&server, &email, "Signing in failed."),
             Err(error) => self.failed_sign_in(&server, &email, sign_in_message(&error)),
@@ -444,6 +468,7 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                     email,
                     language,
                 } => worker.forgot(server, email, language),
+                Command::DemoSignIn { server, email } => worker.demo_sign_in(server, email),
                 Command::Sync => {
                     worker.sync_due = None;
                     worker.sync();

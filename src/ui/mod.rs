@@ -214,7 +214,7 @@ impl Ui {
                     answer(result);
                 }
             }
-            Event::ServerStatus { server, status } => self.signin.show_status(&server, status),
+            Event::ServerStatus { server, status, demo } => self.signin.show_status(&server, status, demo),
             Event::Forgot { message } => self.signin.show_forgot(message),
             Event::SignedIn { session, notice } => {
                 self.signin.password.set_text("");

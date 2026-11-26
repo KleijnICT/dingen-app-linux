@@ -733,3 +733,14 @@ box.swatch-pink { background: @dg_area_pink; }
 .activity-line { padding: 6px 12px; }
 .activity-line .group-link { padding: 0; min-height: 0; }
 .activity-end { color: @dg_muted; font-size: 12px; margin: 16px 0; }
+
+/* Demo accounts on a demo server's sign-in screen. */
+.demo-accounts { margin-top: 16px; }
+.signin-demo-title { font-weight: 600; }
+button.demo-account {
+  background: @dg_surface;
+  border: 1px solid @dg_line;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+button.demo-account:hover { border-color: @dg_accent; }

@@ -499,6 +499,9 @@ const NL: &[(&str, &str)] = &[
     ("Before a restore", "Vóór terugzetten"),
     ("Before deleting an account", "Vóór verwijderen van een account"),
     ("Made by hand", "Met de hand"),
+    ("Demo accounts", "Demo-accounts"),
+    ("Sign in as {name}", "Inloggen als {name}"),
+    ("This is a demo server. All data resets on every deployment.", "Dit is een demoserver. Alle gegevens worden bij elke uitrol teruggezet."),
 ];
 
 fn dutch() -> bool {
