@@ -4,10 +4,17 @@ A native Linux client for [Dingen](https://github.com/KleijnICT/dingen-app), a
 self-hosted GTD task manager. It works with any Dingen server through the
 sync protocol and keeps a local replica, so it works offline.
 
-Status: version 1.0.0-beta.2-dev, on its way to doing everything the web app
-1.0.0-beta.2 does (`PARITY.md`). It signs in, syncs, works offline, and reads
-and writes: tasks with every field, checklists, repeats, projects, areas,
-headings and tags, with drag and drop and several tasks at once.
+Status: version 1.0.0-beta.2-dev. It does everything of the web app
+1.0.0-beta.2 that applies to a desktop client (`PARITY.md`, Linux column):
+signing in (with two-step verification, registration, invitations, demo
+accounts), offline work with a local replica, every list and view, writing
+tasks with every field, projects, areas, headings and tags, Review,
+calendars, settings, agents, members and assignees, the activity Logbook,
+administration, and export and import. Two rows are open: notices when an
+agent assigns you a task (the sync protocol does not say who changed a
+field, gap 3 in `api.md`) and quick capture from other apps (after version
+1). The screens of agents, administration and data still wait for a check
+on screen (marked † in `PARITY.md`).
 
 Every change is written to the local replica at once and synced 300 ms later
 (a burst of edits makes one sync).
@@ -115,9 +122,35 @@ time zone (api.md, open point 3).
 ## Reminders
 
 A task's reminder becomes a desktop notification at its moment, on this
-computer's clock, with Open and Mark as done. It needs the app to be running:
-reminders missed in the last ten minutes still come after a start, older ones
-are let go. Settings has a switch for this device and a test notification.
+computer's clock, with Open and Mark as done. The app sends them while it
+runs, also in the background (see above); reminders missed in the last ten
+minutes still come after a start, older ones are let go. Settings has a
+switch for this device and a test notification.
+
+## Agents and activity
+
+Settings → Agents makes agents (assistants such as Claude that work through
+the MCP server or the API): a name, an icon and a colour, what each may reach
+(everything, the Inbox, an area or a project; read, edit or manage), a token
+shown once, a new token, and revoking. Avatars beside a project's or area's
+title show who reaches it; its Members panel changes an agent's level there.
+A task can be assigned to yourself or to an agent that reaches it.
+
+The Logbook shows what you and your agents did, per day, filtered by kind,
+by who and by period; "Completed" shows the completed tasks and projects.
+
+## Administration and data
+
+Administrators get Settings → Administration: the accounts (make or remove
+an administrator, block or unblock, a reset link to pass on, two-step
+verification off, delete a blocked account), who may register (nobody, with
+an invitation, anyone) with the invitation links, the server's back-ups
+(make one, download, restore), and the mail status with a test mail.
+
+Settings → Data exports everything as one JSON file and reads such a file
+back in (merging, the newest change wins). Importing from TickTick, Todoist
+or CSV is the `dingen-import` command-line tool of the main repository, not
+a part of this app.
 
 ## Where things are kept
 
@@ -158,21 +191,23 @@ The list icons are Dingen's own; the area icons are from
   normal on the platform. Native conventions come first.
 - Commit messages in English.
 
-## Scope of version 1: daily use
+## Scope of version 1
 
-In:
+Parity with the web app 1.0.0-beta.2 where it applies to a desktop client;
+`PARITY.md` lists every feature and its state on Linux.
 
-- Server URL and sign-in, including two-factor authentication
-- Offline use with a local replica and sync
-- Inbox, Today, Upcoming, Someday and Logbook
-- Areas, projects and headings
-- Creating and editing tasks: date, deadline, daypart, duration, repeat,
-  checklist and tags
-- Search, light and dark
-- Reminders scheduled locally on the device
+In: sign-in (two-step verification, registration, invitations, forgotten
+passwords, demo accounts), offline use with a local replica and sync, all
+lists and views (dayparts, filters, focus mode, grouping, Logbook as
+activity), writing everything, search, local reminders (also in the
+background), Review, calendar appointments, settings, agents, members and
+assignees, administration, export and import, light and dark with the
+Omarchy theme.
 
-Not yet: review, calendar events, administration, push through a relay,
-quick capture from other apps, location reminders.
+Not in version 1: notices when an agent assigns you a task (needs a spec
+change), push through a relay, quick capture from other apps, location
+reminders. Web push and the Home Assistant ingress do not apply to a
+desktop client.
 
 ## Steps
 
@@ -181,8 +216,11 @@ quick capture from other apps, location reminders.
 3. Reading: sign-in, all lists, areas and projects
 4. Writing: create, edit, complete and reorder tasks
 5. Finishing: search, local reminders, light and dark, first test build
+6. Parity (Phase B): Review and calendars, account and settings, running in
+   the background, agents and activity, administration and data
 
-Steps 1 to 3 are done. Step 4 is next.
+All six are done; the screen checks of step 6 marked † in `PARITY.md` are
+still open.
 
 ## License
 
