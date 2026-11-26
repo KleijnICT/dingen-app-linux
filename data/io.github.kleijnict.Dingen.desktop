@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Dingen
+Comment=A calm home for the stuff you have to do
+Comment[nl]=Een rustig thuis voor de dingen die je moet doen
+Exec=dingen
+Icon=io.github.kleijnict.Dingen
+Terminal=false
+Categories=Office;ProjectManagement;GTK;
+Keywords=tasks;todo;gtd;
+StartupWMClass=io.github.kleijnict.Dingen

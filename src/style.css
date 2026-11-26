@@ -1,0 +1,256 @@
+/* The look of the web app (DESIGN.md in the main repository): the same sizes,
+   weights, radii and spacing. Colours are the named colours from theme.rs. */
+
+window.dingen {
+  background: @dg_bg;
+  color: @dg_fg;
+  font-size: 15px;
+}
+
+/* --- Panes --- */
+.sidebar {
+  background: @dg_sidebar;
+  border-right: 1px solid @dg_line;
+}
+.pane-head {
+  min-height: 48px;
+  padding: 0 16px;
+  border-bottom: 1px solid @dg_line;
+}
+.pane-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.crumb {
+  font-size: 13px;
+  color: @dg_muted;
+}
+.sidebar-list {
+  padding: 12px 6px;
+}
+.sidebar-divider {
+  min-height: 1px;
+  background: @dg_line;
+  margin: 12px 4px;
+}
+.sidebar-foot {
+  padding: 8px 16px 12px 16px;
+  font-size: 11px;
+  color: @dg_muted;
+}
+.status-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 999px;
+  background: @dg_muted;
+}
+.status-dot.synced { background: @dg_ok; }
+.status-dot.offline { background: @dg_today; }
+.status-dot.outdated { background: @dg_red; }
+
+/* --- Buttons: neutral unless they ask for a variant --- */
+button.nav-item,
+button.task-row,
+button.icon-button,
+button.button-primary,
+button.button-quiet {
+  background: none;
+  border: none;
+  box-shadow: none;
+  outline-offset: -2px;
+  min-height: 0;
+  min-width: 0;
+  font-weight: 400;
+  color: @dg_fg;
+}
+button:focus-visible {
+  outline: 2px solid @dg_accent;
+}
+button.nav-item {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-weight: 500;
+  transition: background 120ms;
+}
+button.nav-item:hover { background: alpha(@dg_fg, 0.05); }
+button.nav-item.active {
+  background: @dg_surface;
+  box-shadow: 0 1px 2px alpha(black, 0.25);
+}
+button.nav-item.project { padding-left: 22px; }
+.nav-count {
+  font-size: 13px;
+  font-weight: 400;
+  color: @dg_muted;
+}
+button.icon-button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 6px;
+}
+button.icon-button:hover { background: alpha(@dg_fg, 0.05); }
+button.button-primary {
+  background: @dg_accent_fill;
+  color: @dg_on_accent;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 8px 16px;
+}
+button.button-primary:hover { background: mix(@dg_accent_fill, @dg_fg, 0.08); }
+button.button-primary:disabled { opacity: 0.5; }
+button.button-quiet {
+  font-weight: 500;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+button.button-quiet:hover { background: alpha(@dg_fg, 0.05); }
+
+/* --- The page --- */
+.content-body {
+  padding: 32px 16px 48px 16px;
+}
+.page-title {
+  font-size: 27px;
+  font-weight: 700;
+}
+.page-sub {
+  color: @dg_muted;
+  margin-bottom: 12px;
+}
+.page-notes {
+  color: @dg_muted;
+  margin: 4px 0 12px 0;
+}
+.section-heading {
+  font-size: 13px;
+  font-weight: 600;
+  color: @dg_muted;
+  padding: 0 10px;
+  margin-top: 24px;
+  margin-bottom: 4px;
+}
+.section-heading.rule {
+  color: @dg_fg;
+  padding-bottom: 6px;
+  border-bottom: 1px solid @dg_line;
+  margin-left: 10px;
+  margin-right: 10px;
+  padding-left: 0;
+  padding-right: 0;
+}
+.section-total {
+  font-weight: 400;
+  color: @dg_muted;
+}
+.empty-state {
+  color: @dg_muted;
+  padding: 48px 10px;
+}
+.empty-title { font-weight: 600; }
+.empty-text { font-size: 13px; }
+
+/* --- Rows --- */
+button.task-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+  transition: background 120ms;
+}
+button.task-row:hover { background: alpha(@dg_fg, 0.05); }
+button.task-row.selected { background: alpha(@dg_accent, 0.2); }
+.check {
+  min-width: 17px;
+  min-height: 17px;
+  border: 1.5px solid @dg_check;
+  border-radius: 999px;
+}
+.check > image {
+  margin: 2.5px;
+}
+.check.small > image {
+  margin: 1.5px;
+}
+.check.done {
+  background: @dg_accent_fill;
+  border-color: @dg_accent_fill;
+}
+.check.small {
+  min-width: 13px;
+  min-height: 13px;
+  border-radius: 4px;
+}
+.done .task-title,
+.item-done {
+  color: @dg_muted;
+  text-decoration: line-through;
+}
+.task-sub,
+.meta {
+  font-size: 11px;
+  color: @dg_muted;
+}
+.meta.overdue { color: @dg_red; }
+.chip {
+  font-size: 11px;
+  color: @dg_muted;
+  background: alpha(@dg_fg, 0.08);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+/* --- The task panel --- */
+.panel {
+  background: @dg_surface;
+  border-left: 1px solid @dg_line;
+}
+.panel-body { padding: 12px 16px 24px 16px; }
+.panel-title {
+  font-size: 17px;
+  font-weight: 600;
+}
+.panel-notes { margin: 8px 0 4px 30px; }
+.field-label {
+  font-size: 13px;
+  color: @dg_muted;
+  min-width: 96px;
+}
+.field-row { padding: 5px 0 5px 30px; }
+
+/* --- Signing in --- */
+.signin-title {
+  font-size: 27px;
+  font-weight: 700;
+}
+.signin-text { color: @dg_muted; }
+.signin-error { color: @dg_red; font-size: 13px; }
+.signin-notice { color: @dg_muted; font-size: 13px; }
+entry.field,
+entry.field > text {
+  min-height: 36px;
+}
+entry.field {
+  background: @dg_surface;
+  color: @dg_fg;
+  border: 1px solid @dg_line;
+  border-radius: 8px;
+  box-shadow: none;
+  outline: none;
+  padding: 0 10px;
+}
+entry.field:focus-within { border-color: @dg_accent; }
+
+/* --- Sheets --- */
+popover.sheet > contents {
+  background: @dg_surface;
+  color: @dg_fg;
+  border: 1px solid @dg_line;
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 8px 28px alpha(black, 0.3);
+}
+popover.sheet > arrow { background: @dg_surface; }
+.sheet-text {
+  font-size: 13px;
+  color: @dg_muted;
+  padding: 2px 10px;
+}
