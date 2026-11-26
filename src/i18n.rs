@@ -24,7 +24,10 @@ const NL: &[(&str, &str)] = &[
     ("Code", "Code"),
     ("Verify", "Controleren"),
     ("Back", "Terug"),
-    ("Sign in to your Dingen server", "Log in op je Dingen-server"),
+    ("Sign in to continue.", "Log in om verder te gaan."),
+    ("Email address", "E-mailadres"),
+    ("Self-hosted", "Zelf gehost"),
+    ("Server address", "Serveradres"),
     (
         "Enter the code from your authenticator app, or a recovery code",
         "Vul de code uit je authenticator-app in, of een herstelcode",

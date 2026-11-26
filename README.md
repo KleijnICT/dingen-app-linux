@@ -47,6 +47,12 @@ system. The mapping from theme colours to Dingen's tokens is in
 Under Hyprland the window has no buttons of its own, as the compositor manages
 windows; on other desktops the usual window buttons are shown.
 
+## Signing in
+
+Like Bitwarden: email address and password sign in to Dingen's own server,
+`https://doe.dingen.app`. Tick "Self-hosted" to give the address of another
+Dingen server; the app remembers the choice and the address.
+
 ## Keys
 
 | Key              | Does                 |
@@ -60,6 +66,8 @@ windows; on other desktops the usual window buttons are shown.
 - The replica: `~/.local/share/dingen/<server>-<user>.db`, one file per user
   per server. Signing out removes it.
 - Which server and account: `~/.config/dingen/session.json`.
+- Small choices remembered between runs (the sign-in server, the sidebar):
+  `~/.config/dingen/prefs.json`.
 - The session token: the system keyring, never a file. Without a keyring the
   app works, and asks you to sign in again the next time.
 

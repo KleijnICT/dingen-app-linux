@@ -13,7 +13,7 @@ pub struct Session {
     pub user_id: String,
 }
 
-fn home_dir(variable: &str, fallback: &str) -> PathBuf {
+pub fn home_dir(variable: &str, fallback: &str) -> PathBuf {
     std::env::var_os(variable)
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())

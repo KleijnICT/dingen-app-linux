@@ -254,3 +254,28 @@ popover.sheet > arrow { background: @dg_surface; }
   color: @dg_muted;
   padding: 2px 10px;
 }
+.field-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: @dg_muted;
+}
+checkbutton.quiet-check {
+  font-size: 13px;
+  color: @dg_muted;
+}
+checkbutton.quiet-check check {
+  min-width: 14px;
+  min-height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid @dg_check;
+  background: none;
+  box-shadow: none;
+  -gtk-icon-source: none;
+}
+checkbutton.quiet-check check:checked {
+  background: @dg_accent_fill;
+  border-color: @dg_accent_fill;
+  color: @dg_on_accent;
+  -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
+  -gtk-icon-size: 12px;
+}

@@ -2,6 +2,7 @@
 
 mod i18n;
 mod icons;
+mod prefs;
 mod session;
 mod theme;
 mod ui;

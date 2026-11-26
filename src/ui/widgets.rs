@@ -1,0 +1,204 @@
+//! Small building blocks: labels, boxes, dates for people, icons in buttons.
+
+use super::*;
+
+pub(super) fn today() -> String {
+    glib::DateTime::now_local()
+        .and_then(|now| now.format("%Y-%m-%d"))
+        .map(String::from)
+        .unwrap_or_default()
+}
+
+pub(super) fn local_date(date: &str) -> Option<glib::DateTime> {
+    let (y, m, d) = dates::split(date)?;
+    glib::DateTime::from_local(y as i32, m as i32, d as i32, 0, 0, 0.0).ok()
+}
+
+/// A date for people: "Tomorrow", "Friday 27 November", with the year when it is another.
+pub(super) fn date_words(date: &str, today: &str) -> String {
+    match dates::days_between(today, date) {
+        Some(0) => return tr("Today").to_string(),
+        Some(1) => return tr("Tomorrow").to_string(),
+        Some(-1) => return tr("Yesterday").to_string(),
+        _ => {}
+    }
+    let format = if date.get(0..4) == today.get(0..4) {
+        "%A %-d %B"
+    } else {
+        "%A %-d %B %Y"
+    };
+    local_date(date)
+        .and_then(|d| d.format(format).ok())
+        .map(String::from)
+        .unwrap_or_else(|| date.to_string())
+}
+
+pub(super) fn short_date(date: &str, today: &str) -> String {
+    match dates::days_between(today, date) {
+        Some(0) => return tr("Today").to_string(),
+        Some(1) => return tr("Tomorrow").to_string(),
+        Some(-1) => return tr("Yesterday").to_string(),
+        _ => {}
+    }
+    let format = if date.get(0..4) == today.get(0..4) {
+        "%-d %b"
+    } else {
+        "%-d %b %Y"
+    };
+    local_date(date)
+        .and_then(|d| d.format(format).ok())
+        .map(String::from)
+        .unwrap_or_else(|| date.to_string())
+}
+
+/// The local day of an instant.
+pub(super) fn day_of_instant(instant: &str) -> String {
+    glib::DateTime::from_iso8601(instant, None)
+        .and_then(|t| t.to_local())
+        .and_then(|t| t.format("%Y-%m-%d"))
+        .map(String::from)
+        .unwrap_or_else(|_| instant.chars().take(10).collect())
+}
+
+pub(super) fn label(text: &str, classes: &[&str]) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.set_xalign(0.0);
+    for class in classes {
+        label.add_css_class(class);
+    }
+    label
+}
+
+/// Lets a label take the room it gets instead of asking for its whole text.
+pub(super) fn flexible(label: &gtk::Label) {
+    label.set_hexpand(true);
+    label.set_width_chars(1);
+    label.set_max_width_chars(1);
+}
+
+/// The window buttons, where the desktop draws none. A tiling compositor like
+/// Hyprland manages windows itself, so there they are left out.
+pub(super) fn window_controls() -> gtk::WindowControls {
+    let controls = gtk::WindowControls::new(gtk::PackType::End);
+    controls.set_visible(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none());
+    controls
+}
+
+pub(super) fn row_box(spacing: i32) -> gtk::Box {
+    gtk::Box::new(gtk::Orientation::Horizontal, spacing)
+}
+
+pub(super) fn column(spacing: i32) -> gtk::Box {
+    gtk::Box::new(gtk::Orientation::Vertical, spacing)
+}
+
+pub(super) fn clear(container: &gtk::Box) {
+    while let Some(child) = container.first_child() {
+        container.remove(&child);
+    }
+}
+
+/// The progress of a project as a pie, like in the web app.
+pub(super) fn progress_pie(progress: f64, color: &str, someday: bool) -> gtk::DrawingArea {
+    let area = gtk::DrawingArea::new();
+    area.set_content_width(18);
+    area.set_content_height(18);
+    area.set_valign(gtk::Align::Center);
+    let rgba = gtk::gdk::RGBA::parse(color).unwrap_or(gtk::gdk::RGBA::BLACK);
+    area.set_draw_func(move |_, cr, width, height| {
+        let (cx, cy) = (width as f64 / 2.0, height as f64 / 2.0);
+        let radius = cx.min(cy) - 1.5;
+        cr.set_source_rgba(rgba.red() as f64, rgba.green() as f64, rgba.blue() as f64, 1.0);
+        cr.set_line_width(1.6);
+        if someday {
+            cr.set_dash(&[1.6, 2.6], 0.0);
+        }
+        cr.arc(cx, cy, radius, 0.0, std::f64::consts::TAU);
+        let _ = cr.stroke();
+        if progress > 0.0 {
+            let start = -std::f64::consts::FRAC_PI_2;
+            cr.move_to(cx, cy);
+            cr.arc(
+                cx,
+                cy,
+                radius - 2.2,
+                start,
+                start + progress.min(1.0) * std::f64::consts::TAU,
+            );
+            cr.close_path();
+            let _ = cr.fill();
+        }
+    });
+    area
+}
+
+pub(super) fn describe_repeat(task: &Task) -> Option<String> {
+    let rule = task.repeat.as_ref()?;
+    let text = match (rule.every, rule.unit.as_str()) {
+        (1, "day") => tr("every day").to_string(),
+        (1, "week") => tr("every week").to_string(),
+        (1, "month") => tr("every month").to_string(),
+        (1, "year") => tr("every year").to_string(),
+        (n, "day") => tr("every {n} days").replace("{n}", &n.to_string()),
+        (n, "week") => tr("every {n} weeks").replace("{n}", &n.to_string()),
+        (n, "month") => tr("every {n} months").replace("{n}", &n.to_string()),
+        (n, _) => tr("every {n} years").replace("{n}", &n.to_string()),
+    };
+    Some(if rule.basis == "completion" {
+        format!("{text}, {}", tr("after completion"))
+    } else {
+        text
+    })
+}
+
+/// `tr` for a name that is one of a few known words.
+pub(super) fn tr_dynamic(name: &str) -> &'static str {
+    const WORDS: [&str; 14] = [
+        "When",
+        "Deadline",
+        "Daypart",
+        "Duration",
+        "Reminder",
+        "Repeat",
+        "Tags",
+        "Checklist",
+        "Notes",
+        "Canceled",
+        "Completed",
+        "Morning",
+        "Afternoon",
+        "Evening",
+    ];
+    WORDS.iter().find(|w| **w == name).map(|w| tr(w)).unwrap_or("")
+}
+
+/// Today's date in full, for under the title of Today.
+pub(super) fn date_words_long(today: &str) -> String {
+    local_date(today)
+        .and_then(|d| d.format("%A %-d %B").ok())
+        .map(String::from)
+        .unwrap_or_else(|| today.to_string())
+}
+
+pub(super) fn icon_button(name: &str, tooltip: &str, palette: &Palette) -> gtk::Button {
+    let button = gtk::Button::new();
+    button.set_child(Some(&icon(name, palette.get("muted"), 18)));
+    button.add_css_class("icon-button");
+    button.set_tooltip_text(Some(tooltip));
+    button.set_valign(gtk::Align::Center);
+    button
+}
+
+pub(super) fn pane_head() -> gtk::Box {
+    let head = row_box(8);
+    head.add_css_class("pane-head");
+    head
+}
+
+pub(super) fn entry(placeholder: &str, purpose: gtk::InputPurpose) -> gtk::Entry {
+    let entry = gtk::Entry::new();
+    entry.set_placeholder_text(Some(placeholder));
+    entry.set_input_purpose(purpose);
+    entry.add_css_class("field");
+    entry
+}
