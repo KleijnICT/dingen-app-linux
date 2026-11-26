@@ -12,7 +12,7 @@ use dingen_core::actions::Action;
 use serde_json::{json, Value};
 
 /// The optional fields, in the order of the Add row.
-const FIELDS: [(&str, &str, &str); 9] = [
+const FIELDS: [(&str, &str, &str); 10] = [
     // (field, label in the Add row, its tooltip)
     ("notes", "Notes", "Add notes"),
     ("checklist", "Checklist", "Add checklist"),
@@ -23,6 +23,7 @@ const FIELDS: [(&str, &str, &str); 9] = [
     ("duration", "Duration", "Add duration"),
     ("list", "List", "Move to a list"),
     ("tags", "Tags", "Add tags"),
+    ("assignee", "Assign", "Assign to someone"),
 ];
 
 /// Which fields have a value.
@@ -37,14 +38,17 @@ pub(super) fn has_value(field: &str, task: &Task, checklist: usize) -> bool {
         "duration" => task.duration.is_some(),
         "list" => task.project_id.is_some() || task.area_id.is_some(),
         "tags" => !task.tag_ids.is_empty(),
+        "assignee" => task.assignee_id.is_some(),
         _ => false,
     }
 }
 
 /// Whether a field can apply: a reminder needs a date, and only an open task
 /// can start repeating.
-fn applies(field: &str, task: &Task, checklist: usize) -> bool {
+fn applies(field: &str, task: &Task, checklist: usize, can_assign: bool) -> bool {
     match field {
+        // Assigning needs someone to assign to.
+        "assignee" => can_assign || task.assignee_id.is_some(),
         "time" => task.when.date().is_some(),
         "repeat" => task.is_open() || has_value("repeat", task, checklist),
         _ => true,
@@ -56,11 +60,12 @@ pub(super) fn field_layout(
     task: &Task,
     added: &[&str],
     checklist: usize,
+    can_assign: bool,
 ) -> (Vec<&'static str>, Vec<&'static str>) {
     let mut shown = vec![];
     let mut addable = vec![];
     for (field, _, _) in FIELDS {
-        if !applies(field, task, checklist) {
+        if !applies(field, task, checklist, can_assign) {
             continue;
         }
         if has_value(field, task, checklist) || added.contains(&field) {
@@ -200,7 +205,8 @@ impl Ui {
 
         let checklist = account.checklist_of(&id).len();
         let added = self.added.borrow().clone();
-        let (shown, addable) = field_layout(&task, &added, checklist);
+        let can_assign = !self.agents.borrow().is_empty();
+        let (shown, addable) = field_layout(&task, &added, checklist, can_assign);
         let has = |f: &str| shown.contains(&f);
 
         if has("notes") {
@@ -232,7 +238,7 @@ impl Ui {
             }
             editor.append(&part);
         }
-        if has("list") || has("tags") {
+        if has("list") || has("tags") || has("assignee") {
             let part = section(tr("Organisation"), None);
             if has("list") {
                 part.append(&field_row(tr("List"), &self.list_field(account, &task)));
@@ -244,6 +250,9 @@ impl Ui {
                     ui.write(ops);
                 });
                 part.append(&field_row(tr("Tags"), &editor));
+            }
+            if has("assignee") {
+                part.append(&field_row(tr("Assigned"), &self.assignee_field(&task)));
             }
             editor.append(&part);
         }
@@ -630,6 +639,58 @@ impl Ui {
             row.append(&time);
         }
         let _ = today;
+        row.upcast()
+    }
+
+    /// Assigned to nobody, to the user, or to an agent that reaches the task.
+    fn assignee_field(self: &Rc<Self>, task: &Task) -> gtk::Widget {
+        let row = row_box(8);
+        if let Some(id) = task.assignee_id.as_deref() {
+            row.append(&super::members::avatar(self, self.member(id).as_ref(), id, 20));
+        }
+        let me = self
+            .members
+            .borrow()
+            .iter()
+            .find(|m| m["kind"] == "user")
+            .and_then(|m| m["id"].as_str().map(str::to_string));
+        let mut choices: Vec<(Option<String>, String)> = vec![(None, tr("Unassigned").to_string())];
+        if let Some(me) = &me {
+            choices.push((Some(me.clone()), tr("Me").to_string()));
+        }
+        for agent in self.assignable_agents(task) {
+            let id = format!("agent:{}", agent["id"].as_str().unwrap_or_default());
+            choices.push((Some(id), agent["name"].as_str().unwrap_or_default().to_string()));
+        }
+        if let Some(current) = &task.assignee_id {
+            if !choices.iter().any(|(id, _)| id.as_ref() == Some(current)) {
+                let name = self
+                    .member(current)
+                    .and_then(|m| m["name"].as_str().map(str::to_string))
+                    .unwrap_or_else(|| tr("Someone else").to_string());
+                choices.push((Some(current.clone()), name));
+            }
+        }
+        let names: Vec<&str> = choices.iter().map(|(_, n)| n.as_str()).collect();
+        let dropdown = gtk::DropDown::from_strings(&names);
+        dropdown.set_widget_name("field:assignee");
+        dropdown.set_tooltip_text(Some(tr("Assigned to")));
+        dropdown.set_selected(
+            choices
+                .iter()
+                .position(|(id, _)| *id == task.assignee_id)
+                .unwrap_or(0) as u32,
+        );
+        let (ui, tid, current) = (self.clone(), task.id.clone(), task.assignee_id.clone());
+        dropdown.connect_selected_notify(move |d| {
+            let Some((choice, _)) = choices.get(d.selected() as usize) else {
+                return;
+            };
+            if *choice != current {
+                ui.write(vec![edit::change_task(&tid, json!({ "assigneeId": choice }))]);
+            }
+        });
+        row.append(&dropdown);
         row.upcast()
     }
 
@@ -1491,15 +1552,15 @@ mod tests {
     #[test]
     fn fields_show_with_a_value_or_once_added() {
         let plain = task(json!({}));
-        let (shown, addable) = field_layout(&plain, &[], 0);
+        let (shown, addable) = field_layout(&plain, &[], 0, false);
         assert!(shown.is_empty());
         assert!(!addable.contains(&"time"), "a reminder needs a date");
         let dated = task(json!({ "when": { "kind": "date", "date": "2026-11-26" }, "duration": 15 }));
-        let (shown, addable) = field_layout(&dated, &["notes"], 0);
+        let (shown, addable) = field_layout(&dated, &["notes"], 0, false);
         assert_eq!(shown, ["notes", "when", "duration"]);
         assert!(addable.contains(&"time"));
         let done = task(json!({ "status": "completed" }));
-        let (_, addable) = field_layout(&done, &[], 0);
+        let (_, addable) = field_layout(&done, &[], 0, false);
         assert!(!addable.contains(&"repeat"), "only an open task starts repeating");
     }
 

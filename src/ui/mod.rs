@@ -22,12 +22,14 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+mod activity;
 mod calendar;
 #[cfg(debug_assertions)]
 mod dev;
 mod find;
 mod keys;
 mod listpages;
+mod members;
 mod notify;
 mod pages;
 mod panel;
@@ -154,6 +156,16 @@ struct Ui {
     /// When each task's `when` was set, and the tasks new in Today now.
     when_set: RefCell<HashMap<String, u64>>,
     fresh: RefCell<HashSet<String>>,
+    /// The members (`GET /api/members`), the agents with their grants, and
+    /// who reaches each area or project (`area:<id>`, `project:<id>`).
+    members: RefCell<Vec<serde_json::Value>>,
+    agents: RefCell<Vec<serde_json::Value>>,
+    access: RefCell<HashMap<String, Vec<(String, String)>>>,
+    /// The Logbook's filters (kind, who, period) and what is loaded for them.
+    activity_kind: RefCell<String>,
+    activity_who: RefCell<String>,
+    activity_period: RefCell<String>,
+    activity: RefCell<activity::ActivityState>,
     /// The tag filter of the page on screen.
     tag_filter: RefCell<Option<String>>,
     /// What the page's filter button offers.
@@ -209,6 +221,8 @@ impl Ui {
                 *self.session.borrow_mut() = Some(session);
                 self.start_calendar();
                 self.load_me();
+                self.load_members();
+                *self.activity.borrow_mut() = Default::default();
                 *self.account.borrow_mut() = Account::default();
                 *self.page.borrow_mut() = Page::Today;
                 *self.open_task.borrow_mut() = None;
@@ -280,6 +294,7 @@ impl Ui {
                 self.render();
                 self.check_reminders();
                 self.fetch_calendar(false);
+                self.refresh_activity();
             }
             Event::Status(status) => {
                 *self.status.borrow_mut() = status;
@@ -872,6 +887,13 @@ pub fn build(app: &adw::Application, show: bool) {
         calendar_due: Cell::new(None),
         when_set: RefCell::new(HashMap::new()),
         fresh: RefCell::new(HashSet::new()),
+        members: RefCell::new(vec![]),
+        agents: RefCell::new(vec![]),
+        access: RefCell::new(HashMap::new()),
+        activity_kind: RefCell::new("all".into()),
+        activity_who: RefCell::new(String::new()),
+        activity_period: RefCell::new("all".into()),
+        activity: RefCell::new(Default::default()),
         tag_filter: RefCell::new(None),
         page_filters: RefCell::new(Default::default()),
         focus: Cell::new(prefs::get_bool("focusMode")),

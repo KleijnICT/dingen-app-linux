@@ -1,5 +1,7 @@
 //! Dingen for Linux.
 
+mod activity;
+mod agents;
 mod background;
 mod edit;
 mod i18n;

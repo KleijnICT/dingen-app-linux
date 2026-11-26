@@ -348,6 +348,10 @@ impl Ui {
         let meta = row_box(8);
         meta.set_valign(gtk::Align::Center);
         let muted = palette.get("muted").to_string();
+        // An agent's avatar; tasks assigned to the user look like their others.
+        if let Some(id) = task.assignee_id.as_deref().filter(|id| id.starts_with("agent:")) {
+            meta.append(&super::members::avatar(self, self.member(id).as_ref(), id, 18));
+        }
         for tag in task
             .tag_ids
             .iter()

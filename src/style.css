@@ -723,3 +723,13 @@ box.swatch-pink { background: @dg_area_pink; }
 .recovery-codes { padding: 8px 12px; background: @dg_surface; border-radius: 8px; }
 .task-new-dot { min-width: 7px; min-height: 7px; border-radius: 999px; background: @dg_accent; }
 .notice-banner { padding: 8px 12px; margin: 0 0 12px 0; border-radius: 8px; background: alpha(@dg_accent, 0.1); font-size: 13px; }
+.avatar { border-radius: 999px; }
+.avatar-letter { color: @dg_on_accent; font-size: 11px; font-weight: 700; }
+.agent-item { padding: 8px 0; border-bottom: 1px solid @dg_line; }
+
+/* The Logbook as activity: filters, then a line per change. */
+.activity-filters { margin-bottom: 8px; }
+.activity-selects { margin-bottom: 12px; }
+.activity-line { padding: 6px 12px; }
+.activity-line .group-link { padding: 0; min-height: 0; }
+.activity-end { color: @dg_muted; font-size: 12px; margin: 16px 0; }

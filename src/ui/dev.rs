@@ -17,6 +17,7 @@
 //!   widget (add ` below` to drop on its lower half)
 //! - `calendar:2026-12-01` picks a day in the calendar on screen
 //! - `rightclick:#row:<id>` opens the menu of a right click
+//! - `select:#who=2` picks the item at that place in a drop-down
 //! - `wait:500` waits that many milliseconds more
 //! - `shot:name` saves a screenshot of the DINGENTEST monitor in `DINGEN_SHOTS`
 //! - `close` closes the window (as the window manager would); `quit` quits
@@ -178,6 +179,14 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             } else if let Some(editable) = widget.dynamic_cast_ref::<gtk::Editable>() {
                 editable.set_text(rest);
             }
+        }
+        "select" => {
+            let (name, index) = rest.split_once('=').ok_or("select:<dropdown>=<index>")?;
+            let index: u32 = index.parse().map_err(|_| format!("{index:?} is no number"))?;
+            named(name)?
+                .downcast_ref::<gtk::DropDown>()
+                .ok_or("not a drop-down")?
+                .set_selected(index);
         }
         "focus" => {
             named(rest)?.grab_focus();

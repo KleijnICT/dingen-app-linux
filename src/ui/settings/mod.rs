@@ -6,6 +6,7 @@ use super::*;
 
 mod about;
 mod account;
+mod agents;
 mod calendars;
 mod general;
 mod tags;
@@ -136,7 +137,8 @@ impl Ui {
                     "tags" => tags::tab(&ui),
                     "about" => about::tab(&ui),
                     "calendars" => calendars::tab(&ui),
-                    "agents" | "data" | "admin" => hint(tr("This part follows soon in this app.")).upcast(),
+                    "agents" => agents::tab(&ui),
+                    "data" | "admin" => hint(tr("This part follows soon in this app.")).upcast(),
                     _ => general::tab(&ui),
                 };
                 body.append(&content);

@@ -237,7 +237,7 @@ impl Ui {
                 self.render_list(account, containers, today, &page, &lists, &projects)
             }
             Page::Review => self.render_review(account, containers, today),
-            Page::Logbook => self.render_logbook(account, containers, today, &lists, &projects),
+            Page::Logbook => self.render_activity(account, containers, today, &lists, &projects),
             Page::Project(id) => {
                 if let Some(project) = account.project(id) {
                     self.render_project(account, containers, today, project);
@@ -251,7 +251,7 @@ impl Ui {
         }
     }
 
-    fn render_logbook(
+    pub(super) fn render_logbook(
         self: &Rc<Self>,
         account: &Account,
         containers: &Containers,
@@ -259,7 +259,6 @@ impl Ui {
         lists: &views::TaskLists,
         projects: &views::ProjectLists,
     ) {
-        self.page_title(tr("Logbook"));
         // Tasks and projects together, newest first, a heading per day.
         let mut entries: Vec<(String, gtk::Widget)> = vec![];
         for id in &lists.logbook {
@@ -365,6 +364,9 @@ impl Ui {
             *self.focus_next.borrow_mut() = Some("edit:project-title".into());
         }
         head.append(&title);
+        if let Some(avatars) = self.member_avatars("project", &id) {
+            head.append(&avatars);
+        }
         head.append(&self.project_menu(project));
         self.content.append(&head);
 
@@ -590,10 +592,23 @@ impl Ui {
                 });
             },
         );
+        let (ui, pid) = (self.clone(), id.clone());
+        let members = MenuItem::panel("Members", "user-round", move |_| {
+            ui.members_panel("project", &pid)
+        });
         self.more_menu(
             "Project actions",
             "project-menu",
-            vec![toggle, when, deadline, review_every, tags, move_to, delete],
+            vec![
+                toggle,
+                when,
+                deadline,
+                review_every,
+                tags,
+                move_to,
+                members,
+                delete,
+            ],
         )
     }
 
@@ -670,6 +685,9 @@ impl Ui {
             *self.focus_next.borrow_mut() = Some("edit:area-title".into());
         }
         head.append(&title);
+        if let Some(avatars) = self.member_avatars("area", &id) {
+            head.append(&avatars);
+        }
         let (ui, aid) = (self.clone(), id.clone());
         head.append(&self.more_menu(
             "Area actions",
@@ -680,6 +698,10 @@ impl Ui {
                     MenuItem::panel("Review every…", "refresh-cw", move |_| {
                         ui.review_every_panel("area", &aid)
                     })
+                },
+                {
+                    let (ui, aid) = (self.clone(), id.clone());
+                    MenuItem::panel("Members", "user-round", move |_| ui.members_panel("area", &aid))
                 },
                 MenuItem::danger(
                     "Delete area",
@@ -965,6 +987,19 @@ impl Ui {
         );
         tags.set_sensitive(enabled);
         self.toolbar.append(&tags);
+        // Assign shows once there is an agent to assign to; one task at a time.
+        if !self.agents.borrow().is_empty() {
+            let (ui, chosen) = (self.clone(), targets.clone());
+            let assign = self.sheet_button(
+                &icon("user-round", &muted, 16),
+                Some(tr("Assign")),
+                &["icon-button"],
+                "toolbar:assign",
+                move |popover| ui.assign_list(popover, chosen.first().cloned().unwrap_or_default()),
+            );
+            assign.set_sensitive(targets.len() == 1);
+            self.toolbar.append(&assign);
+        }
         if many {
             let delete = icon_button("trash", tr("Delete"), &palette);
             delete.set_widget_name("toolbar:delete");
