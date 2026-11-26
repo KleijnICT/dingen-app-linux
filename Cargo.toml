@@ -1,7 +1,7 @@
 [package]
 name = "dingen"
 description = "Dingen for Linux: a native client for the Dingen task manager"
-version = "0.1.0"
+version = "1.0.0-beta.2-dev"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/KleijnICT/dingen-app-linux"

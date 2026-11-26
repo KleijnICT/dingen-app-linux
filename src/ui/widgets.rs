@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// "Dingen 1.0.0-beta.2", as the web app shows it in the sidebar's foot.
+pub(super) fn version_label() -> String {
+    format!("Dingen {}", env!("CARGO_PKG_VERSION"))
+}
+
 pub(super) fn today() -> String {
     glib::DateTime::now_local()
         .and_then(|now| now.format("%Y-%m-%d"))

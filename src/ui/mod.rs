@@ -67,6 +67,7 @@ struct Ui {
     sidebar_list: gtk::Box,
     status_dot: gtk::Box,
     status_label: gtk::Label,
+    status_row: gtk::Box,
     crumb: gtk::Box,
     content: gtk::Box,
     content_scroll: gtk::ScrolledWindow,
@@ -181,7 +182,11 @@ impl Ui {
             Status::Outdated(message) => Some(message.as_str()),
             _ => None,
         };
-        self.status_label.set_tooltip_text(tooltip);
+        let tooltip = match tooltip {
+            Some(message) => format!("{text} · {} — {message}", version_label()),
+            None => format!("{text} · {}", version_label()),
+        };
+        self.status_row.set_tooltip_text(Some(&tooltip));
     }
 
     // --- Drawing ---
@@ -240,8 +245,7 @@ pub fn build(app: &adw::Application) {
     let status_dot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
     status_dot.add_css_class("status-dot");
     status_dot.set_valign(gtk::Align::Center);
-    let status_label = label("", &[]);
-    flexible(&status_label);
+    let status_label = label("", &["sync-text"]);
     status_label.set_ellipsize(pango::EllipsizeMode::End);
 
     let account_label = label("", &["sheet-text"]);
@@ -253,10 +257,6 @@ pub fn build(app: &adw::Application) {
     let sheet_content = column(4);
     sheet_content.set_width_request(240);
     sheet_content.append(&account_label);
-    sheet_content.append(&label(
-        &format!("Dingen {}", env!("CARGO_PKG_VERSION")),
-        &["sheet-text"],
-    ));
     sheet_content.append(&sign_out);
     let sheet = gtk::Popover::new();
     sheet.add_css_class("sheet");
@@ -269,11 +269,27 @@ pub fn build(app: &adw::Application) {
     settings.set_has_frame(false);
     settings.add_css_class("icon-button");
 
-    let foot = row_box(8);
+    // The foot, like the web app's: its buttons, then the sync status with
+    // the version of the app.
+    let foot_row = row_box(8);
+    foot_row.add_css_class("foot-row");
+    let foot_spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    foot_spacer.set_hexpand(true);
+    foot_row.append(&foot_spacer);
+    foot_row.append(&settings);
+    let status_row = row_box(8);
+    status_row.add_css_class("sync-status");
+    status_row.append(&status_dot);
+    status_row.append(&status_label);
+    let version = label(&version_label(), &["app-version"]);
+    version.set_ellipsize(pango::EllipsizeMode::End);
+    version.set_xalign(1.0);
+    version.set_hexpand(true);
+    status_row.append(&version);
+    let foot = column(8);
     foot.add_css_class("sidebar-foot");
-    foot.append(&status_dot);
-    foot.append(&status_label);
-    foot.append(&settings);
+    foot.append(&foot_row);
+    foot.append(&status_row);
     let sidebar = column(0);
     sidebar.add_css_class("sidebar");
     sidebar.set_width_request(220);
@@ -375,6 +391,7 @@ pub fn build(app: &adw::Application) {
         sidebar_list,
         status_dot,
         status_label,
+        status_row,
         crumb,
         content,
         content_scroll,
