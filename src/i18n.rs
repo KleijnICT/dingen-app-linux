@@ -282,6 +282,23 @@ const NL: &[(&str, &str)] = &[
     ("View options", "Weergaveopties"),
     ("Welcome. Create the first account on this server.", "Welkom. Maak het eerste account aan op deze server."),
     ("You used a recovery code. {n} left.", "Je hebt een herstelcode gebruikt. Nog {n} over."),
+    ("A notification at the reminder time of a task. Dingen has to be running for it.", "Een melding op het herinneringstijdstip van een taak. Dingen moet daarvoor draaien."),
+    ("About", "Over"),
+    ("Administration", "Beheer"),
+    ("Calendars", "Agenda's"),
+    ("Check what you filled in.", "Controleer wat je hebt ingevuld."),
+    ("Data", "Gegevens"),
+    ("English, as the system is set.", "Engels, zoals het systeem is ingesteld."),
+    ("General", "Algemeen"),
+    ("Language", "Taal"),
+    ("Nederlands, as the system is set.", "Nederlands, zoals het systeem is ingesteld."),
+    ("Reminders", "Herinneringen"),
+    ("Signed in as {email} at {app}.", "Ingelogd als {email} bij {app}."),
+    ("Something went wrong ({code}).", "Er ging iets mis ({code})."),
+    ("Source code", "Broncode"),
+    ("The current password is not correct.", "Het huidige wachtwoord klopt niet."),
+    ("This part follows soon in this app.", "Dit deel komt binnenkort in deze app."),
+    ("Version", "Versie"),
 ];
 
 fn dutch() -> bool {

@@ -49,7 +49,15 @@ pub enum Command {
         today: String,
     },
     SignOut,
+    /// A call to an endpoint besides sync (api.md), answered with `Event::Rest`.
+    Rest {
+        id: u64,
+        call: RestCall,
+    },
 }
+
+/// A call to the server with the signed-in session, run on the worker.
+pub type RestCall = Box<dyn FnOnce(&Api) -> Result<serde_json::Value, ApiError> + Send>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -79,6 +87,11 @@ pub enum Event {
     ServerStatus {
         server: String,
         status: Option<dingen_core::rest::Status>,
+    },
+    /// The answer to a `Command::Rest`.
+    Rest {
+        id: u64,
+        result: Result<serde_json::Value, ApiError>,
     },
     /// The answer to Forgot: `None` when the link is on its way.
     Forgot {
@@ -299,6 +312,22 @@ impl Worker {
         self.send(Event::Forgot { message });
     }
 
+    fn rest(&mut self, id: u64, call: RestCall) {
+        let Some(api) = self.api.as_ref() else {
+            return self.send(Event::Rest {
+                id,
+                result: Err(ApiError::Unauthorized),
+            });
+        };
+        let result = call(api);
+        if result == Err(ApiError::Unauthorized) {
+            // The replica and its queue stay; the same user continues after signing in.
+            self.api = None;
+            self.ask_sign_in(Some("Your session has ended. Sign in again."));
+        }
+        self.send(Event::Rest { id, result });
+    }
+
     fn sync(&mut self) {
         let (Some(api), Some(replica)) = (self.api.as_ref(), self.replica.as_mut()) else {
             return;
@@ -416,6 +445,7 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                 }
                 Command::Write { ops, today } => worker.write(ops, today),
                 Command::SignOut => worker.sign_out(),
+                Command::Rest { id, call } => worker.rest(id, call),
             }
         }
     });

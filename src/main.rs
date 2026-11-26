@@ -49,5 +49,6 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("win.sync", &["<Control>r", "F5"]);
     app.set_accels_for_action("win.search", &["<Control>f"]);
+    app.set_accels_for_action("win.settings", &["<Control>comma"]);
     app.run()
 }

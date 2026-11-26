@@ -2,8 +2,8 @@
 //! tag, delete (it comes off its tasks; the tags under it move to the top),
 //! with the number of open tasks of each.
 
-use super::sheets::MenuItem;
-use super::*;
+use super::super::sheets::MenuItem;
+use super::super::*;
 use crate::edit;
 use serde_json::json;
 
@@ -15,20 +15,12 @@ fn tree(account: &Account) -> Vec<(dingen_core::model::Tag, usize)> {
         .collect()
 }
 
-impl Ui {
-    /// The tags page of the settings sheet.
-    pub(super) fn tags_page(self: &Rc<Self>, back: impl Fn() + 'static) -> gtk::Widget {
-        let root = column(6);
-        root.set_width_request(300);
-        let head = super::sheets::menu_row(&self.palette(), "chevron-left", tr("Tags"), false);
-        head.add_css_class("menu-back");
-        head.connect_clicked(move |_| back());
-        root.append(&head);
-        let body = column(4);
-        root.append(&body);
-        fill_tags(self, &body, None);
-        root.upcast()
-    }
+/// The Tags tab: add, rename, nest, delete, with open-task counts.
+pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
+    let body = column(4);
+    body.set_widget_name("settings-tab:tags");
+    fill_tags(ui, &body, None);
+    body.upcast()
 }
 
 fn fill_tags(ui: &Rc<Ui>, body: &gtk::Box, message: Option<String>) {

@@ -31,10 +31,10 @@ mod notify;
 mod pages;
 mod panel;
 mod rows;
+mod settings;
 mod sheets;
 mod sidebar;
 mod signin;
-mod tags;
 mod widgets;
 mod wrap;
 
@@ -101,7 +101,6 @@ struct Ui {
     panel_crumb: gtk::Box,
     panel_actions: gtk::Box,
     panel_body: gtk::Box,
-    account_label: gtk::Label,
 
     signin: Rc<SignIn>,
     window: adw::ApplicationWindow,
@@ -132,6 +131,11 @@ struct Ui {
     /// Open sheets; while there are any, drawing waits (`dirty`).
     sheets_open: Cell<u32>,
     dirty: Cell<bool>,
+    /// The signed-in account as `GET /api/auth/me` answers it.
+    me: RefCell<Option<serde_json::Value>>,
+    /// Calls to the server waiting for their answer, by id.
+    rest_waiting: RefCell<HashMap<u64, RestAnswer>>,
+    rest_next: Cell<u64>,
     /// A task to open once the replica has it (from a link at start-up).
     link_task: RefCell<Option<String>>,
     /// The tag filter of the page on screen.
@@ -175,12 +179,16 @@ impl Ui {
                 self.signin.show_code(message);
                 self.stack.set_visible_child_name("signin");
             }
+            Event::Rest { id, result } => {
+                let answer = self.rest_waiting.borrow_mut().remove(&id);
+                if let Some(answer) = answer {
+                    answer(result);
+                }
+            }
             Event::ServerStatus { server, status } => self.signin.show_status(&server, status),
             Event::Forgot { message } => self.signin.show_forgot(message),
             Event::SignedIn { session, notice } => {
                 self.signin.password.set_text("");
-                self.account_label
-                    .set_text(&format!("{}\n{}", session.email, session.server));
                 *self.session.borrow_mut() = Some(session);
                 *self.account.borrow_mut() = Account::default();
                 *self.page.borrow_mut() = Page::Today;
@@ -483,6 +491,29 @@ impl Ui {
     }
 }
 
+/// What to do with the answer of a call to the server.
+type RestAnswer = Box<dyn FnOnce(Result<serde_json::Value, dingen_core::api::ApiError>)>;
+
+impl Ui {
+    /// Calls an endpoint besides sync on the worker; `answer` gets the result
+    /// on this thread.
+    pub(super) fn rest(
+        &self,
+        call: impl FnOnce(&dingen_core::api::Api) -> Result<serde_json::Value, dingen_core::api::ApiError>
+            + Send
+            + 'static,
+        answer: impl FnOnce(Result<serde_json::Value, dingen_core::api::ApiError>) + 'static,
+    ) {
+        let id = self.rest_next.get();
+        self.rest_next.set(id + 1);
+        self.rest_waiting.borrow_mut().insert(id, Box::new(answer));
+        self.send(Command::Rest {
+            id,
+            call: Box::new(call),
+        });
+    }
+}
+
 /// The first descendant with this widget name.
 fn find_named(root: &gtk::Widget, name: &str) -> Option<gtk::Widget> {
     let mut child = root.first_child();
@@ -546,46 +577,11 @@ pub fn build(app: &adw::Application) {
     let status_label = label("", &["sync-text"]);
     status_label.set_ellipsize(pango::EllipsizeMode::End);
 
-    let account_label = label("", &["sheet-text"]);
-    let sign_out = gtk::Button::with_label(tr("Sign out"));
-    sign_out.add_css_class("button-quiet");
-    if let Some(child) = sign_out.child().and_downcast::<gtk::Label>() {
-        child.set_xalign(0.0);
-    }
-    let sheet_content = column(4);
-    sheet_content.set_width_request(240);
-    sheet_content.append(&account_label);
-    let tags_button = gtk::Button::with_label(tr("Tags"));
-    tags_button.add_css_class("button-quiet");
-    tags_button.set_widget_name("settings:tags");
-    if let Some(child) = tags_button.child().and_downcast::<gtk::Label>() {
-        child.set_xalign(0.0);
-    }
-    sheet_content.append(&tags_button);
-    let reminders_check = gtk::CheckButton::with_label(tr("Reminders on this device"));
-    reminders_check.add_css_class("quiet-check");
-    reminders_check.set_widget_name("settings:reminders");
-    reminders_check.set_active(notify::reminders_on());
-    reminders_check.connect_toggled(|check| prefs::set("remindersOff", (!check.is_active()).into()));
-    sheet_content.append(&reminders_check);
-    let test_button = gtk::Button::with_label(tr("Send a test notification"));
-    test_button.add_css_class("button-quiet");
-    test_button.set_widget_name("settings:test-notification");
-    if let Some(child) = test_button.child().and_downcast::<gtk::Label>() {
-        child.set_xalign(0.0);
-    }
-    sheet_content.append(&test_button);
-    sheet_content.append(&sign_out);
-    let sheet = gtk::Popover::new();
-    sheet.add_css_class("sheet");
-    sheet.set_has_arrow(false);
-    sheet.set_child(Some(&sheet_content));
-    let settings = gtk::MenuButton::new();
+    let settings = gtk::Button::new();
     settings.set_child(Some(&icon("settings", palette.get("muted"), 16)));
     settings.set_tooltip_text(Some(tr("Settings")));
-    settings.set_popover(Some(&sheet));
-    settings.set_has_frame(false);
     settings.add_css_class("icon-button");
+    settings.set_action_name(Some("win.settings"));
     settings.set_widget_name("sidebar:settings");
 
     // The foot, like the web app's: its buttons, then the sync status with
@@ -772,7 +768,6 @@ pub fn build(app: &adw::Application) {
         panel_crumb,
         panel_actions,
         panel_body,
-        account_label,
         signin: Rc::new(signin),
         window: window.clone(),
         toolbar,
@@ -790,6 +785,9 @@ pub fn build(app: &adw::Application) {
         sheets_open: Cell::new(0),
         dirty: Cell::new(false),
         asking_delete: Cell::new(false),
+        me: RefCell::new(None),
+        rest_waiting: RefCell::new(HashMap::new()),
+        rest_next: Cell::new(1),
         link_task: RefCell::new(None),
         tag_filter: RefCell::new(None),
         page_filters: RefCell::new(Default::default()),
@@ -820,30 +818,11 @@ pub fn build(app: &adw::Application) {
     ui.connect_grip(&sidebar_grip, crate::layout::Edge::Right);
     ui.connect_grip(&panel_grip, crate::layout::Edge::Left);
 
-    let handle = ui.clone();
-    test_button.connect_clicked(move |_| {
-        handle.notify("test", "Dingen", tr("Reminders work on this device."), None)
-    });
     ui.start_reminders(app);
 
     // Signing in.
     let handle = ui.clone();
     ui.signin.connect(move |command| handle.send(command));
-
-    let (handle, popover, home) = (ui.clone(), sheet.clone(), sheet_content.clone());
-    tags_button.connect_clicked(move |_| {
-        let (popover2, home2) = (popover.clone(), home.clone());
-        let page = handle.tags_page(move || popover2.set_child(Some(&home2)));
-        popover.set_child(Some(&page));
-    });
-    // The sheet opens on its first page again.
-    let home = sheet_content.clone();
-    sheet.connect_closed(move |popover| popover.set_child(Some(&home)));
-    let handle = ui.clone();
-    sign_out.connect_clicked(move |_| {
-        sheet.popdown();
-        handle.send(Command::SignOut);
-    });
 
     // Actions, with their keys set in main.rs.
     let sync = gio::SimpleAction::new("sync", None);
@@ -867,6 +846,10 @@ pub fn build(app: &adw::Application) {
         }
     });
     window.add_action(&new_task);
+    let open_settings = gio::SimpleAction::new("settings", None);
+    let handle = ui.clone();
+    open_settings.connect_activate(move |_, _| handle.open_settings(None));
+    window.add_action(&open_settings);
     let search = gio::SimpleAction::new("search", None);
     let handle = ui.clone();
     search.connect_activate(move |_, _| handle.open_search());

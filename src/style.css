@@ -691,3 +691,12 @@ textview.linked > text { caret-color: @dg_fg; }
   background: alpha(@dg_accent, 0.12);
   font-size: 12px;
 }
+
+/* --- Settings --- */
+dialog.settings-dialog sheet,
+dialog.settings-dialog floating-sheet > sheet { background: @dg_bg; color: @dg_fg; border-radius: 12px; }
+.settings-side { background: @dg_sidebar; border-right: 1px solid @dg_line; min-width: 200px; }
+.settings-tabs { padding: 12px 6px; }
+.settings-body { padding: 24px 32px 32px 32px; }
+.settings-group-title { font-size: 13px; font-weight: 600; }
+.settings-hint { font-size: 13px; color: @dg_muted; }

@@ -80,6 +80,7 @@ As in the web app, plus a few for the desktop.
 | Right click on a task      | Its actions: open, done, when, move, tags, duplicate, copy link, delete |
 | `[`                        | Fold the sidebar to a rail of icons, or unfold it     |
 | Arrows, `Home`, `End`, `Enter` on a pane's edge | Make the sidebar or panel narrower or wider; back to the default |
+| `Ctrl+,`                   | Settings                                              |
 | `Ctrl+R` or `F5`           | Sync now                                              |
 | `Ctrl+Q`                   | Quit                                                  |
 
