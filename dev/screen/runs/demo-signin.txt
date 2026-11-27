@@ -1,0 +1,11 @@
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+shot:demo-signin
+click:#demo:new@example.com
+wait:4000
+click:Logbook
+wait:2500
+shot:wp3-logbook-empty
+quit

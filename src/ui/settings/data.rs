@@ -97,7 +97,7 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
         "Read an export file from Dingen. Items are matched by id: new ones are added and existing ones are merged, the most recent change wins. Importing the same file twice changes nothing.",
     )));
     let choose = gtk::Button::with_label(tr("Choose file…"));
-    choose.add_css_class("button-quiet");
+    choose.add_css_class("button-secondary");
     choose.set_halign(gtk::Align::Start);
     choose.set_widget_name("data:choose");
     import.append(&choose);
@@ -109,14 +109,34 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     root.upcast()
 }
 
+/// In debug builds a test run names the file the dialog would answer with
+/// (`DINGEN_EXPORT_FILE`, `DINGEN_IMPORT_FILE`): portal dialogs cannot be
+/// driven by a script.
+fn dialog_answer(variable: &str) -> Option<PathBuf> {
+    if cfg!(debug_assertions) {
+        std::env::var_os(variable).map(PathBuf::from)
+    } else {
+        None
+    }
+}
+
 fn export_to_file(ui: &Rc<Ui>, message: &gtk::Label) {
+    if let Some(path) = dialog_answer("DINGEN_EXPORT_FILE") {
+        return export_to(ui, message, path);
+    }
     let dialog = gtk::FileDialog::new();
     dialog.set_initial_name(Some(&format!("dingen-export-{}.json", today())));
     let (ui2, message2) = (ui.clone(), message.clone());
     dialog.save(Some(&ui.window), None::<&gio::Cancellable>, move |chosen| {
-        let Some(path) = chosen.ok().and_then(|f| f.path()) else {
-            return;
-        };
+        if let Some(path) = chosen.ok().and_then(|f| f.path()) {
+            export_to(&ui2, &message2, path);
+        }
+    });
+}
+
+fn export_to(ui: &Rc<Ui>, message: &gtk::Label, path: PathBuf) {
+    let (ui2, message2) = (ui.clone(), message.clone());
+    {
         let shown = path.display().to_string();
         message2.set_text(tr("Loading…"));
         message2.set_visible(true);
@@ -137,10 +157,13 @@ fn export_to_file(ui: &Rc<Ui>, message: &gtk::Label) {
                 });
             },
         );
-    });
+    }
 }
 
 fn pick_file(ui: &Rc<Ui>, slot: &gtk::Box) {
+    if let Some(path) = dialog_answer("DINGEN_IMPORT_FILE") {
+        return check_file(ui, slot, path);
+    }
     let filter = gtk::FileFilter::new();
     filter.add_suffix("json");
     filter.set_name(Some("JSON"));
@@ -202,7 +225,7 @@ fn confirm(ui: &Rc<Ui>, slot: &gtk::Box, path: PathBuf) {
     go.add_css_class("button-primary");
     go.set_widget_name("data:import");
     let cancel = gtk::Button::with_label(tr("Cancel"));
-    cancel.add_css_class("button-quiet");
+    cancel.add_css_class("button-secondary");
     buttons.append(&go);
     buttons.append(&cancel);
     form.append(&buttons);

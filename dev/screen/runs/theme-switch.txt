@@ -1,0 +1,8 @@
+wait:3000
+key:window=Down
+key:window=Return
+wait:1000
+shot:switch-before
+wait:14000
+shot:switch-after
+quit

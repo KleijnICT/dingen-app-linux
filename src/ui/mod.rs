@@ -790,6 +790,8 @@ pub fn build(app: &adw::Application, show: bool) {
     review_slot.add_css_class("sidebar");
     review_slot.add_css_class("review-queue");
     review_slot.set_width_request(sidebar_width);
+    // As wide as the sidebar (web .side-slot > .review-queue), never wider.
+    review_slot.set_hexpand(false);
     review_slot.append(&review_head);
     review_slot.append(&review_scroll);
     review_slot.set_visible(false);

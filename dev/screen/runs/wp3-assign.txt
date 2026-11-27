@@ -1,0 +1,12 @@
+wait:2500
+shot:wp3-task-panel
+click:Assign to someone
+wait:600
+shot:wp3-assign-field
+select:#field:assignee=2
+wait:1500
+shot:wp3-assigned-agent
+click:#panel:close
+wait:800
+shot:wp3-row-avatar
+quit

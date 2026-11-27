@@ -101,6 +101,9 @@ pub(super) fn avatar(ui: &Ui, member: Option<&Value>, fallback: &str, size: i32)
     circle.set_size_request(size, size);
     circle.set_valign(gtk::Align::Center);
     circle.set_halign(gtk::Align::Center);
+    // Its content is centred inside; the circle itself never takes more room.
+    circle.set_hexpand(false);
+    circle.set_vexpand(false);
     let color = member.and_then(|m| m["color"].as_str()).unwrap_or("gray");
     circle.add_css_class(&format!("swatch-{color}"));
     let name = member
@@ -112,6 +115,7 @@ pub(super) fn avatar(ui: &Ui, member: Option<&Value>, fallback: &str, size: i32)
         Some(icon_id) => {
             let image = area_icon(Some(icon_id), palette.get("on_accent"), size * 2 / 3);
             image.set_hexpand(true);
+            image.set_halign(gtk::Align::Center);
             circle.append(&image);
         }
         None => {

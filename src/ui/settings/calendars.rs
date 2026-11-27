@@ -185,7 +185,7 @@ fn row(ui: &Rc<Ui>, list: &gtk::Box, calendar: &Value) -> gtk::Widget {
         &["settings-hint"],
     ));
     let remove = gtk::Button::with_label(tr("Remove"));
-    remove.add_css_class("button-quiet");
+    remove.add_css_class("button-secondary");
     remove.set_widget_name(&format!("calendar-remove:{name}"));
     top.append(&remove);
     card.append(&top);
@@ -202,7 +202,7 @@ fn row(ui: &Rc<Ui>, list: &gtk::Box, calendar: &Value) -> gtk::Widget {
     text.set_hexpand(true);
     question.append(&text);
     let cancel = gtk::Button::with_label(tr("Cancel"));
-    cancel.add_css_class("button-quiet");
+    cancel.add_css_class("button-secondary");
     let confirm = gtk::Button::with_label(tr("Remove"));
     confirm.add_css_class("button-danger");
     confirm.set_widget_name(&format!("calendar-confirm:{name}"));

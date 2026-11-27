@@ -278,7 +278,7 @@ impl Ui {
             box_.add_css_class("empty-state");
             box_.append(&label(tr("Could not load the activity."), &["empty-title"]));
             let retry = gtk::Button::with_label(tr("Try again"));
-            retry.add_css_class("button-quiet");
+            retry.add_css_class("button-secondary");
             retry.set_halign(gtk::Align::Start);
             retry.set_widget_name("activity:retry");
             let ui = self.clone();
@@ -379,8 +379,7 @@ impl Ui {
                 .filter(|t| !t.is_empty())
                 .unwrap_or(tr("Untitled"));
             let go = gtk::Button::with_label(title);
-            go.add_css_class("group-link");
-            go.add_css_class("task-sub");
+            go.add_css_class("activity-container");
             let (ui, kind, id) = (self.clone(), kind.to_string(), id.to_string());
             go.connect_clicked(move |_| ui.open_entity(&kind, &id));
             meta.append(&go);

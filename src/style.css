@@ -59,6 +59,7 @@ button.nav-item,
 button.task-row,
 button.icon-button,
 button.button-primary,
+button.button-secondary,
 button.button-quiet,
 button.button-danger,
 button.check,
@@ -126,6 +127,28 @@ button.button-quiet {
   padding: 6px 10px;
 }
 button.button-quiet:hover { background: alpha(@dg_fg, 0.05); }
+/* Every other real button: a hairline on the surface (web .button-secondary). */
+button.button-secondary {
+  background: @dg_surface;
+  border: 1px solid @dg_line;
+  font-weight: 500;
+  border-radius: 8px;
+  padding: 6px 14px;
+}
+button.button-secondary:hover { background: mix(@dg_surface, @dg_fg, 0.05); }
+button.button-secondary:disabled { opacity: 0.5; }
+/* The place in an activity line: a quiet link in the meta line. */
+button.activity-container {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: @dg_muted;
+  font-size: 12px;
+  font-weight: 400;
+  padding: 0;
+  min-height: 0;
+}
+button.activity-container:hover { color: @dg_accent; }
 
 /* --- The page --- */
 .content-body {
@@ -744,3 +767,4 @@ button.demo-account {
   padding: 8px 12px;
 }
 button.demo-account:hover { border-color: @dg_accent; }
+button.demo-account .settings-hint { font-weight: 400; }

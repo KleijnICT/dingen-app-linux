@@ -1,0 +1,11 @@
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+shot:00-signin-form
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+shot:00-today
+quit

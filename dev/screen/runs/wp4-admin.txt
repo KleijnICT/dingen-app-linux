@@ -1,0 +1,20 @@
+action:win.settings
+wait:800
+click:#settings:admin
+wait:2000
+shot:wp4-admin-users
+click:#user-menu:invited@example.com
+wait:400
+sheetshot:wp4-user-menu
+click:Create reset link@sheet
+wait:1200
+shot:wp4-reset-link
+click:#admin:invite
+wait:1200
+scrollend
+shot:wp4-invitations
+click:#admin:backup-now
+wait:2500
+scrollend
+shot:wp4-backups
+quit

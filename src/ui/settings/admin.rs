@@ -116,7 +116,7 @@ fn reveal(slot: &gtk::Box, sentence: &str, secret: &str, name: &str) {
     });
     buttons.append(&copy);
     let done = gtk::Button::with_label(tr("Done"));
-    done.add_css_class("button-quiet");
+    done.add_css_class("link");
     let s = slot.clone();
     done.connect_clicked(move |_| clear(&s));
     buttons.append(&done);
@@ -129,7 +129,7 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     root.set_widget_name("admin-tab");
     let users = group(tr("Users"));
     root.append(&users);
-    fill_users(ui, &users);
+    fill_users(ui, &users, None);
     let registration = group(tr("Registration"));
     root.append(&registration);
     fill_registration(ui, &registration);
@@ -156,7 +156,8 @@ fn reset_group(group: &gtk::Box) {
 
 // --- users ---
 
-fn fill_users(ui: &Rc<Ui>, users: &gtk::Box) {
+/// The users part; `message` (the answer to an action) shows above the list.
+fn fill_users(ui: &Rc<Ui>, users: &gtk::Box, message: Option<String>) {
     let (ui2, users2) = (ui.clone(), users.clone());
     ui.rest(
         |api| api.users(),
@@ -171,6 +172,11 @@ fn fill_users(ui: &Rc<Ui>, users: &gtk::Box) {
             };
             // Answers to actions (a reset link, a message) show above the list.
             let slot = column(8);
+            if let Some(text) = &message {
+                let line = hint(text);
+                line.set_widget_name("admin:users-message");
+                slot.append(&line);
+            }
             users2.append(&slot);
             for user in &list {
                 users2.append(&user_row(&ui2, &users2, &slot, user));
@@ -250,8 +256,7 @@ fn user_row(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, user: &Value) -> gtk
         }));
     }
     if two_step {
-        let (ui2, users2, slot2, id2, email2) =
-            (ui.clone(), users.clone(), slot.clone(), id.clone(), email.clone());
+        let (ui2, users2, id2, email2) = (ui.clone(), users.clone(), id.clone(), email.clone());
         items.push(MenuItem::Action {
             label: "Turn off two-step verification",
             icon: "shield-check",
@@ -262,8 +267,8 @@ fn user_row(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, user: &Value) -> gtk
                     .replace("{email}", &email),
             ),
             run: Rc::new(move || {
-                let (ui3, users3, slot3, email3, id3) =
-                    (ui2.clone(), users2.clone(), slot2.clone(), email2.clone(), id2.clone());
+                let (ui3, users3, email3, id3) =
+                    (ui2.clone(), users2.clone(), email2.clone(), id2.clone());
                 ui2.rest(
                     move |api| api.disable_user_two_step(&id3).map(|_| Value::Null),
                     move |result| {
@@ -271,9 +276,7 @@ fn user_row(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, user: &Value) -> gtk
                             Ok(_) => tr("Two-step verification is off for {email}.").replace("{email}", &email3),
                             Err(e) => admin_error(&e),
                         };
-                        fill_users(&ui3, &users3);
-                        clear(&slot3);
-                        slot3.append(&hint(&text));
+                        fill_users(&ui3, &users3, Some(text));
                     },
                 );
             }),
@@ -285,7 +288,7 @@ fn user_row(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, user: &Value) -> gtk
                       admin: Option<bool>,
                       block: Option<bool>,
                       confirm: Option<String>| {
-            let (ui2, users2, slot2, id2) = (ui.clone(), users.clone(), slot.clone(), id.clone());
+            let (ui2, users2, id2) = (ui.clone(), users.clone(), id.clone());
             MenuItem::Action {
                 label,
                 icon,
@@ -293,15 +296,11 @@ fn user_row(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, user: &Value) -> gtk
                 shortcut: None,
                 confirm,
                 run: Rc::new(move || {
-                    let (ui3, users3, slot3, id3) = (ui2.clone(), users2.clone(), slot2.clone(), id2.clone());
+                    let (ui3, users3, id3) = (ui2.clone(), users2.clone(), id2.clone());
                     ui2.rest(
                         move |api| api.change_user(&id3, admin, block),
                         move |result| {
-                            fill_users(&ui3, &users3);
-                            clear(&slot3);
-                            if let Err(e) = result {
-                                slot3.append(&hint(&admin_error(&e)));
-                            }
+                            fill_users(&ui3, &users3, result.err().map(|e| admin_error(&e)));
                         },
                     );
                 }),
@@ -369,27 +368,20 @@ fn delete_form(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, id: &str, email: 
     let (address, d) = (email.to_lowercase(), delete.clone());
     typed.connect_changed(move |t| d.set_sensitive(t.text().trim().to_lowercase() == address));
     let cancel = gtk::Button::with_label(tr("Cancel"));
-    cancel.add_css_class("button-quiet");
+    cancel.add_css_class("button-secondary");
     let s = slot.clone();
     cancel.connect_clicked(move |_| clear(&s));
     buttons.append(&delete);
     buttons.append(&cancel);
     form.append(&buttons);
     slot.append(&form);
-    let (ui2, users2, slot2, id2, email2) = (
-        ui.clone(),
-        users.clone(),
-        slot.clone(),
-        id.to_string(),
-        email.to_string(),
-    );
+    let (ui2, users2, id2, email2) = (ui.clone(), users.clone(), id.to_string(), email.to_string());
     delete.connect_clicked(move |button| {
         button.set_sensitive(false);
         let confirm = typed.text().trim().to_string();
-        let (ui3, users3, slot3, email3, error2, id3) = (
+        let (ui3, users3, email3, error2, id3) = (
             ui2.clone(),
             users2.clone(),
-            slot2.clone(),
             email2.clone(),
             error.clone(),
             id2.clone(),
@@ -399,7 +391,15 @@ fn delete_form(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, id: &str, email: 
             move |result| match result {
                 Ok(answer) => {
                     let file = answer["backup"].as_str().unwrap_or("—");
-                    fill_users(&ui3, &users3);
+                    fill_users(
+                        &ui3,
+                        &users3,
+                        Some(
+                            tr("{email} is deleted. The backup made before is {file}.")
+                                .replace("{email}", &email3)
+                                .replace("{file}", file),
+                        ),
+                    );
                     // Deleting made a back-up: the list shows it.
                     let backups = users3
                         .parent()
@@ -408,12 +408,6 @@ fn delete_form(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, id: &str, email: 
                     if let Some(backups) = backups {
                         fill_backups(&ui3, &backups, false, None);
                     }
-                    clear(&slot3);
-                    slot3.append(&hint(
-                        &tr("{email} is deleted. The backup made before is {file}.")
-                            .replace("{email}", &email3)
-                            .replace("{file}", file),
-                    ));
                 }
                 Err(e) => {
                     error2.set_text(&admin_error(&e));
@@ -575,13 +569,13 @@ fn fill_invitations(ui: &Rc<Ui>, list: &gtk::Box) {
                         "{date}",
                         &day_text(invitation["createdAt"].as_str().unwrap_or_default()),
                     ),
-                    &[],
+                    &["settings-group-title"],
                 ));
                 text.append(&label(&invitation_status(&invitation), &["settings-hint"]));
                 row.append(&text);
                 if invitation["status"] == "open" {
                     let withdraw = gtk::Button::with_label(tr("Withdraw"));
-                    withdraw.add_css_class("button-quiet");
+                    withdraw.add_css_class("button-secondary");
                     withdraw.set_valign(gtk::Align::Center);
                     let id = invitation["id"].as_str().unwrap_or_default().to_string();
                     withdraw.set_widget_name(&format!("invitation:{id}"));
@@ -637,7 +631,7 @@ fn fill_backups(ui: &Rc<Ui>, group: &gtk::Box, all: bool, message: Option<String
                 "Dingen makes a backup every night and before every update. Download one to keep a copy somewhere else.",
             )));
             let now = gtk::Button::with_label(tr("Back up now"));
-            now.add_css_class("button-quiet");
+            now.add_css_class("button-secondary");
             now.set_halign(gtk::Align::Start);
             now.set_widget_name("admin:backup-now");
             group2.append(&now);
@@ -680,7 +674,7 @@ fn fill_backups(ui: &Rc<Ui>, group: &gtk::Box, all: bool, message: Option<String
                 let more = gtk::Button::with_label(
                     &tr("Show all {count}").replace("{count}", &backups.len().to_string()),
                 );
-                more.add_css_class("button-quiet");
+                more.add_css_class("link");
                 more.set_halign(gtk::Align::Start);
                 let (ui3, group3) = (ui2.clone(), group2.clone());
                 more.connect_clicked(move |_| fill_backups(&ui3, &group3, true, None));
@@ -704,7 +698,7 @@ fn backup_row(
     row.set_widget_name(&format!("backup:{name}"));
     let text = column(2);
     text.set_hexpand(true);
-    text.append(&label(&moment_text(&at), &[]));
+    text.append(&label(&moment_text(&at), &["settings-group-title"]));
     text.append(&label(
         &format!(
             "{} · {}",
@@ -792,7 +786,7 @@ fn restore_form(ui: &Rc<Ui>, group: &gtk::Box, slot: &gtk::Box, name: &str, at: 
     let r = restore.clone();
     typed.connect_changed(move |t| r.set_sensitive(t.text().trim().to_lowercase() == word.to_lowercase()));
     let cancel = gtk::Button::with_label(tr("Cancel"));
-    cancel.add_css_class("button-quiet");
+    cancel.add_css_class("button-secondary");
     let s = slot.clone();
     cancel.connect_clicked(move |_| clear(&s));
     buttons.append(&restore);
@@ -875,7 +869,7 @@ fn fill_mail(ui: &Rc<Ui>, group: &gtk::Box) {
                 status["from"].as_str().unwrap_or_default(),
             )));
             let test = gtk::Button::with_label(tr("Send test email"));
-            test.add_css_class("button-quiet");
+            test.add_css_class("button-secondary");
             test.set_halign(gtk::Align::Start);
             test.set_widget_name("admin:test-mail");
             group2.append(&test);

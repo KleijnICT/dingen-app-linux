@@ -21,9 +21,22 @@ use gtk::{gio, glib};
 
 pub const APP_ID: &str = "io.github.kleijnict.Dingen";
 
+/// The application id. Debug builds take `DINGEN_APP_ID` when it is set, so a
+/// test run is a separate application: it never reaches an installed Dingen
+/// that is running (over D-Bus), and window rules can tell the two apart.
+fn app_id() -> String {
+    #[cfg(debug_assertions)]
+    if let Ok(id) = std::env::var("DINGEN_APP_ID") {
+        if gio::Application::id_is_valid(&id) {
+            return id;
+        }
+    }
+    APP_ID.to_string()
+}
+
 fn main() -> glib::ExitCode {
     let app = adw::Application::builder()
-        .application_id(APP_ID)
+        .application_id(app_id())
         .flags(gio::ApplicationFlags::HANDLES_OPEN)
         .build();
     // `dingen dingen://task/<id>` (a link to a task) opens the task.

@@ -6,6 +6,7 @@
 //! with `#`, its widget name:
 //!
 //! - `click:Sign in` presses a button, toggles a check, opens a menu button
+//! - `check:Self-hosted` ticks a check (never unticks it)
 //! - `fill:#email=someone@example.org` sets the text of a field
 //! - `enter:#password` presses Enter in a field; `enter:` in the focused one
 //! - `type:text` puts text in the focused field; `focus:#name` gives it,
@@ -20,6 +21,8 @@
 //! - `select:#who=2` picks the item at that place in a drop-down
 //! - `wait:500` waits that many milliseconds more
 //! - `shot:name` saves a screenshot of the DINGENTEST monitor in `DINGEN_SHOTS`
+//!   (only when every window on it is this app's)
+//! - `sheetshot:name` saves the open sheet (popover) as GTK draws it
 //! - `close` closes the window (as the window manager would); `quit` quits
 
 use super::*;
@@ -150,6 +153,13 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             } else if let Some(button) = widget.downcast_ref::<gtk::Button>() {
                 button.emit_clicked();
             }
+        }
+        "check" => {
+            // Ticks a check (never unticks it, unlike `click`).
+            named(rest)?
+                .downcast_ref::<gtk::CheckButton>()
+                .ok_or("not a check")?
+                .set_active(true);
         }
         "fill" => {
             let (name, text) = rest.split_once('=').unwrap_or((rest, ""));
@@ -324,11 +334,36 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
         }
         "wait" => return Ok(rest.parse().ok()),
         "shot" => {
+            only_window_on_test_monitor()?;
             let dir = std::env::var("DINGEN_SHOTS").unwrap_or_else(|_| ".".into());
             let file = format!("{dir}/{rest}.png");
             std::process::Command::new("grim")
                 .args(["-o", "DINGENTEST", &file])
                 .status()
+                .map_err(|e| e.to_string())?;
+        }
+        "sheetshot" => {
+            // The open sheet (popover) drawn by GTK itself into a PNG: a
+            // popup of a window without the focus is not shown by the
+            // compositor, so `shot` cannot see it.
+            let popover = {
+                let mut all = vec![];
+                descendants(window.upcast_ref(), &mut all);
+                all.into_iter()
+                    .find(|w| w.is::<gtk::Popover>() && w.is_mapped())
+                    .ok_or("no open sheet")?
+            };
+            let (w, h) = (popover.width() as f64, popover.height() as f64);
+            let paintable = gtk::WidgetPaintable::new(Some(&popover));
+            let snapshot = gtk::Snapshot::new();
+            paintable.snapshot(&snapshot, w, h);
+            let node = snapshot.to_node().ok_or("an empty sheet")?;
+            let native = popover.native().ok_or("a sheet without a surface")?;
+            let renderer = native.renderer().ok_or("no renderer")?;
+            let texture = renderer.render_texture(node, None);
+            let dir = std::env::var("DINGEN_SHOTS").unwrap_or_else(|_| ".".into());
+            texture
+                .save_to_png(format!("{dir}/{rest}.png"))
                 .map_err(|e| e.to_string())?;
         }
         "close" => window.close(),
@@ -370,4 +405,37 @@ pub(super) fn run(window: &adw::ApplicationWindow) {
             glib::timeout_future(Duration::from_millis(600 + pause)).await;
         }
     });
+}
+
+/// A screenshot is taken only when the test monitor exists and every window
+/// on it is this process's own: nothing of anyone else is ever captured.
+fn only_window_on_test_monitor() -> Result<(), String> {
+    let json = |what: &str| -> Result<serde_json::Value, String> {
+        let output = std::process::Command::new("hyprctl")
+            .args([what, "-j"])
+            .output()
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
+    };
+    let monitors = json("monitors")?;
+    let monitor = monitors
+        .as_array()
+        .and_then(|m| m.iter().find(|m| m["name"] == "DINGENTEST"))
+        .ok_or("no test monitor: no screenshot")?;
+    let (id, workspace) = (monitor["id"].clone(), monitor["activeWorkspace"]["id"].clone());
+    let me = std::process::id();
+    let clients = json("clients")?;
+    let others = clients
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["monitor"] == id || c["workspace"]["id"] == workspace)
+        .filter(|c| c["pid"].as_u64() != Some(me as u64))
+        .count();
+    if others > 0 {
+        return Err(format!(
+            "{others} other window(s) on the test monitor: no screenshot"
+        ));
+    }
+    Ok(())
 }

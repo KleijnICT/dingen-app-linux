@@ -1,0 +1,9 @@
+wait:2500
+shot:wp3-project-avatars
+click:#project-menu
+wait:500
+sheetshot:wp3-project-menu
+click:Members@sheet
+wait:1500
+sheetshot:wp3-members-panel
+quit

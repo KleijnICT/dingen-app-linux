@@ -31,7 +31,7 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
         "A notification at the reminder time of a task. Dingen has to be running for it.",
     )));
     let test = gtk::Button::with_label(tr("Send a test notification"));
-    test.add_css_class("button-quiet");
+    test.add_css_class("button-secondary");
     test.set_widget_name("settings:test-notification");
     test.set_halign(gtk::Align::Start);
     let handle = ui.clone();

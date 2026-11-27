@@ -75,7 +75,14 @@ pub(super) struct SignIn {
 impl SignIn {
     /// The server the form signs in to; `None` when self-hosted and empty.
     fn chosen_server(&self) -> Option<String> {
-        sign_in_server(self.self_hosted.is_active(), &self.server.text())
+        let server = sign_in_server(self.self_hosted.is_active(), &self.server.text());
+        // A test run (debug build with its own application id) never talks to
+        // Dingen's own server, not even to ask what it offers.
+        #[cfg(debug_assertions)]
+        if std::env::var_os("DINGEN_APP_ID").is_some() && server.as_deref().is_some_and(is_default_server) {
+            return None;
+        }
+        server
     }
 
     /// Shows the form for a mode: its intro, fields, button and links.

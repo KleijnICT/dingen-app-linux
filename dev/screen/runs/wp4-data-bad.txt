@@ -1,0 +1,8 @@
+action:win.settings
+wait:800
+click:#settings:data
+wait:1000
+click:#data:choose
+wait:1500
+shot:wp4-data-not-json
+quit

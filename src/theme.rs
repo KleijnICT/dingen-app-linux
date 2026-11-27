@@ -166,6 +166,18 @@ fn omarchy_colors() -> Option<BTreeMap<String, String>> {
     colors.contains_key("background").then_some(colors)
 }
 
+/// Muted text: the theme's own muted colour when it reads as text (3.5:1 on
+/// the background; some themes mean it for borders, such as Nord's), else a
+/// mix of foreground and background that does.
+fn muted_text(theme: &BTreeMap<String, String>, bg: &str, fg: &str) -> String {
+    ["muted", "dark_foreground"]
+        .iter()
+        .filter_map(|k| theme.get(*k).filter(|v| rgb(v).is_some()))
+        .find(|c| contrast(c, bg) >= 3.5)
+        .cloned()
+        .unwrap_or_else(|| mix(fg, bg, 0.45))
+}
+
 impl Palette {
     /// Dingen's own palette.
     pub fn dingen(dark: bool) -> Palette {
@@ -203,7 +215,7 @@ impl Palette {
         let colors: Vec<(&'static str, String)> = vec![
             ("sidebar", or(&["dark_background"], &mix(&bg, "#000000", 0.25))),
             ("surface", or(&["lighter_background"], &mix(&bg, &fg, 0.06))),
-            ("muted", or(&["muted", "dark_foreground"], &mix(&fg, &bg, 0.45))),
+            ("muted", muted_text(theme, &bg, &fg)),
             ("line", mix(&bg, &fg, 0.13)),
             ("check", mix(&bg, &fg, 0.32)),
             ("accent_fill", accent.clone()),
@@ -449,5 +461,25 @@ mod tests {
     fn dingen_has_the_same_tokens_in_light_and_dark() {
         let names = |t: &[(&str, &str)]| t.iter().map(|(k, _)| k.to_string()).collect::<Vec<_>>();
         assert_eq!(names(DINGEN_LIGHT), names(DINGEN_DARK));
+    }
+
+    #[test]
+    fn muted_text_stays_readable() {
+        // Nord: its `muted` and `dark_foreground` are meant for borders.
+        let theme: BTreeMap<String, String> = [
+            ("background", "#2e3440"),
+            ("foreground", "#d8dee9"),
+            ("muted", "#4c566a"),
+            ("dark_foreground", "#667080"),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let palette = Palette::from_omarchy(&theme).unwrap();
+        assert!(contrast(palette.get("muted"), "#2e3440") >= 3.5);
+        // A theme whose muted colour reads keeps it.
+        let mut readable = theme.clone();
+        readable.insert("muted".into(), "#9aa3b2".into());
+        assert_eq!(Palette::from_omarchy(&readable).unwrap().get("muted"), "#9aa3b2");
     }
 }

@@ -1,0 +1,15 @@
+action:win.settings
+wait:800
+click:#settings:data
+wait:1000
+shot:wp4-data-tab
+click:#data:export
+wait:2000
+shot:wp4-data-exported
+click:#data:choose
+wait:1500
+shot:wp4-data-import-question
+click:#data:import
+wait:2500
+shot:wp4-data-import-counts
+quit

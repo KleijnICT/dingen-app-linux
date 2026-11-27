@@ -52,7 +52,7 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
         who.append(&hint(&tr("Home Assistant signs you in here. To use Dingen on its direct address (the app on your phone, MCP), sign in there with {email} and a password you set below.").replace("{email}", user["email"].as_str().unwrap_or_default())));
     }
     let sign_out = gtk::Button::with_label(tr("Sign out"));
-    sign_out.add_css_class("button-quiet");
+    sign_out.add_css_class("button-secondary");
     sign_out.set_widget_name("settings:sign-out");
     sign_out.set_halign(gtk::Align::Start);
     let handle = ui.clone();
@@ -216,7 +216,11 @@ fn show(ui: &Rc<Ui>, body: &gtk::Box, step: Step, error: Option<String>) {
     }
     let button = |text: &str, name: &str, primary: bool| {
         let b = gtk::Button::with_label(text);
-        b.add_css_class(if primary { "button-primary" } else { "button-quiet" });
+        b.add_css_class(if primary {
+            "button-primary"
+        } else {
+            "button-secondary"
+        });
         b.set_halign(gtk::Align::Start);
         b.set_widget_name(name);
         b
