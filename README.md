@@ -4,7 +4,7 @@ A native Linux client for [Dingen](https://github.com/KleijnICT/dingen-app), a
 self-hosted GTD task manager. It works with any Dingen server through the
 sync protocol and keeps a local replica, so it works offline.
 
-Status: version 1.0.0-beta.2-dev. It does everything of the web app
+Status: version 1.0.0-beta.2. It does everything of the web app
 1.0.0-beta.2 that applies to a desktop client (`PARITY.md`, Linux column):
 signing in (with two-step verification, registration, invitations, demo
 accounts), offline work with a local replica, every list and view, writing
@@ -13,8 +13,9 @@ calendars, settings, agents, members and assignees, the activity Logbook,
 administration, and export and import. Two rows are open: notices when an
 agent assigns you a task (the sync protocol does not say who changed a
 field, gap 3 in `api.md`) and quick capture from other apps (after version
-1). The screens of agents, administration and data still wait for a check
-on screen (marked † in `PARITY.md`).
+1). Every screen was checked on screen in Dingen's light and dark palettes
+and in Omarchy themes (`dev/screen/`); dragging with a real pointer and real
+desktop notifications are marked ‡ in `PARITY.md` for a person to try.
 
 Every change is written to the local replica at once and synced 300 ms later
 (a burst of edits makes one sync).
@@ -168,7 +169,10 @@ a part of this app.
 Debug builds can be driven without a pointer, for screenshots on a monitor
 nobody watches: `DINGEN_PAGE` opens a list, project or area by name,
 `DINGEN_TASK` a task by title, and `DINGEN_DO` runs a script of steps
-(`click:`, `fill:`, `key:`, `drag:`, `shot:`, …; see `src/ui/dev.rs`).
+(`click:`, `fill:`, `key:`, `drag:`, `shot:`, `sheetshot:`, …; see
+`src/ui/dev.rs`). `dev/screen/` runs them on a headless Hyprland monitor
+against a server of your own, with the guards that keep a test run away
+from your desktop, your keyring and Dingen's own server (its README).
 
 ## Icons
 
@@ -219,8 +223,7 @@ desktop client.
 6. Parity (Phase B): Review and calendars, account and settings, running in
    the background, agents and activity, administration and data
 
-All six are done; the screen checks of step 6 marked † in `PARITY.md` are
-still open.
+All six are done.
 
 ## License
 

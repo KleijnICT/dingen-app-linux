@@ -12,7 +12,7 @@ Mapped from these sources (read-only):
 | `dingen-app` (web app, server, `spec/`, DESIGN, ROADMAP)   | `d456eb2` (beta.2 + spec) |
 | `dingen-app-docs` (plans 00–33)                            | working tree             |
 | `dingen-app-tui/crates/dingen-core` (shared Rust core)     | `develop`                |
-| `dingen-app-linux`                                         | `c8596ad` (Phase B)      |
+| `dingen-app-linux`                                         | `1.0.0-beta.2`           |
 | `dingen-app-android`                                       | `e188fb5` (step 3)       |
 
 Web files are relative to `apps/web/src/`, server files to `apps/server/src/`.
@@ -33,10 +33,8 @@ point to. Columns:
   documented · *conf* there is a conformance suite for the logic.
 - **L / A**: status on Linux and Android. `[x]` done · `[~]` partly (mostly
   read-only) · `[ ]` not started · `n/a` does not apply.
-  On Linux, `[x] †` is built and checked against a real server (8183) and in
-  unit tests, but its screens were not checked yet: scripted runs on a
-  headless monitor were paused on 2026-11-26 after they disturbed the
-  owner's session. `[x] ‡` was driven by script through the same handlers,
+  On Linux, every `[x]` was seen on screen (`dev/screen/`, 2026-11-27).
+  `[x] ‡` was driven by script through the same handlers,
   but not with a real pointer (drag) or on the real desktop (notifications
   were logged instead of shown).
 
@@ -236,13 +234,13 @@ and most of them are not in `spec/`. See the spec gaps at the end.
 
 | Id   | User can                                                                                                       | Web                                          | Keys | Endpoints                                                        | Spec               | Desktop | L   | A   |
 | ---- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---- | ---------------------------------------------------------------- | ------------------ | ------- | --- | --- |
-| B4.1 | See agents with icon, colour and last use; the MCP address to connect them                                     | `AgentSettings.tsx`, `agents.ts`             |      | `GET /api/agents` (session only)                                 | ❌ (§10.6 names `POST`) | yes | [x] † | [ ] |
-| B4.2 | Create an agent: name, icon, colour, access (Everything, Inbox, an area, a project) at Read, Edit or Manage; copy its token once | `AgentSettings.tsx`              |      | `POST /api/agents`                                               | ⚠️ §10.6 (grants)   | yes; clipboard | [x] † | [ ] |
-| B4.3 | Edit an agent, make a new token, revoke it                                                                     | `AgentSettings.tsx`                          |      | `PATCH /api/agents/:id`, `POST /api/agents/:id/token`, `DELETE /api/agents/:id` | ❌ | yes | [x] † | [ ] |
-| B4.4 | See who can reach a project or area (avatars by the title) and change agents' levels there ("Members")         | `MembersPanel.tsx`, `MemberAvatar.tsx`       |      | `GET /api/access`, `GET /api/members`, `PATCH /api/agents/:id`   | ✅ §11.2–3 (read); ❌ (write) | yes | [x] † | [ ] |
-| B4.5 | Assign a task to nobody, yourself or an agent that can reach it; see the agent's avatar on the row              | `Assignee.tsx`, `TaskRow.tsx`                |      | sync (`assigneeId`), `GET /api/members`, `GET /api/access`       | ✅ entities, §11.2–3 | yes  | [x] †     | [ ] |
+| B4.1 | See agents with icon, colour and last use; the MCP address to connect them                                     | `AgentSettings.tsx`, `agents.ts`             |      | `GET /api/agents` (session only)                                 | ❌ (§10.6 names `POST`) | yes | [x]   | [ ] |
+| B4.2 | Create an agent: name, icon, colour, access (Everything, Inbox, an area, a project) at Read, Edit or Manage; copy its token once | `AgentSettings.tsx`              |      | `POST /api/agents`                                               | ⚠️ §10.6 (grants)   | yes; clipboard | [x]   | [ ] |
+| B4.3 | Edit an agent, make a new token, revoke it                                                                     | `AgentSettings.tsx`                          |      | `PATCH /api/agents/:id`, `POST /api/agents/:id/token`, `DELETE /api/agents/:id` | ❌ | yes | [x]   | [ ] |
+| B4.4 | See who can reach a project or area (avatars by the title) and change agents' levels there ("Members")         | `MembersPanel.tsx`, `MemberAvatar.tsx`       |      | `GET /api/access`, `GET /api/members`, `PATCH /api/agents/:id`   | ✅ §11.2–3 (read); ❌ (write) | yes | [x]   | [ ] |
+| B4.5 | Assign a task to nobody, yourself or an agent that can reach it; see the agent's avatar on the row              | `Assignee.tsx`, `TaskRow.tsx`                |      | sync (`assigneeId`), `GET /api/members`, `GET /api/access`       | ✅ entities, §11.2–3 | yes  | [x]       | [ ] |
 | B4.6 | Be notified when an agent assigns a task to you                                                                | server `push/assigned.ts` (web push)         |      | web: `/api/push/*`                                               | ❌                  | **no native path**: pull answers carry no author, so the client cannot tell who assigned. Needs a spec change (gap 3) | [ ] | [ ] |
-| B4.7 | Logbook as activity: what you and your agents did, per day, filtered by kind, who and period, paged; titles open the item | `LogbookPage.tsx`, `activity.ts`  |      | `GET /api/activity?kinds=&actor=&since=&until=&before=&limit=`  | ❌                  | yes; refresh the top after a sync | [x] † | [ ] |
+| B4.7 | Logbook as activity: what you and your agents did, per day, filtered by kind, who and period, paged; titles open the item | `LogbookPage.tsx`, `activity.ts`  |      | `GET /api/activity?kinds=&actor=&since=&until=&before=&limit=`  | ❌                  | yes; refresh the top after a sync | [x]   | [ ] |
 | B4.8 | Logbook "Completed": the completed tasks and projects, reopen from there                                       | `LogbookPage.tsx`, `lists.ts`                |      | sync                                                             | ✅ conf `views`      | yes     | [x]                        | [x] same |
 
 ### B5. Administration (administrators only)
@@ -252,26 +250,26 @@ a native session sent as `Cookie` counts as a session.
 
 | Id    | User can                                                                                       | Web                                   | Keys | Endpoints                                                    | Spec | Desktop                                                 | L   | A   |
 | ----- | ---------------------------------------------------------------------------------------------- | ------------------------------------- | ---- | ------------------------------------------------------------ | ---- | ------------------------------------------------------- | --- | --- |
-| B5.1  | List users: admin, blocked since, two-step on, joined, last active                             | `AdminSettings.tsx`                   |      | `GET /api/admin/users`                                       | ❌    | yes                                                     | [x] † | [ ] |
-| B5.2  | Make or remove an administrator; block or unblock                                              | `AdminSettings.tsx`                   |      | `PATCH /api/admin/users/:id` (`isAdmin`, `blocked`)          | ❌    | yes                                                     | [x] † | [ ] |
-| B5.3  | Create a one-time password reset link for a user                                               | `AdminSettings.tsx`                   |      | `POST /api/admin/users/:id/reset-link`                       | ❌    | yes; copy                                               | [x] † | [ ] |
-| B5.4  | Turn off a user's two-step verification                                                        | `AdminSettings.tsx`                   |      | `POST /api/admin/users/:id/totp/disable`                     | ❌    | yes                                                     | [x] † | [ ] |
-| B5.5  | Delete a blocked account permanently (type its email; a backup is made first)                  | `AdminSettings.tsx`                   |      | `DELETE /api/admin/users/:id` (`{confirm}`)                  | ❌    | yes                                                     | [x] † | [ ] |
-| B5.6  | Choose registration: Nobody, With an invitation, Anyone                                        | `AdminSettings.tsx`                   |      | `GET`/`PUT /api/admin/registration`                          | ❌    | yes                                                     | [x] † | [ ] |
-| B5.7  | Invitations: create a link (once, 14 days; shown once), list with status, withdraw             | `InvitationSettings.tsx`, `invite.ts` |      | `GET`/`POST /api/invitations`, `DELETE /api/invitations/:id` | ❌    | yes; the link points to the web app                      | [x] † | [ ] |
-| B5.8  | Backups: list (kind, date), back up now, download, restore (type "restore"; the server restarts) | `AdminSettings.tsx`                 |      | `GET`/`POST /api/admin/backups`, `GET /api/admin/backups/:name`, `POST /api/admin/backups/:name/restore` | ❌ (§9.5 covers what a restore does to sync) | yes; download with a save dialog; after a restore, wait for `/api/health` | [x] † | [ ] |
-| B5.9  | Mail: is it set up, from which address; send a test mail                                       | `AdminSettings.tsx`                   |      | `GET /api/admin/mail`, `POST /api/admin/mail/test`           | ❌    | yes                                                     | [x] † | [ ] |
+| B5.1  | List users: admin, blocked since, two-step on, joined, last active                             | `AdminSettings.tsx`                   |      | `GET /api/admin/users`                                       | ❌    | yes                                                     | [x]   | [ ] |
+| B5.2  | Make or remove an administrator; block or unblock                                              | `AdminSettings.tsx`                   |      | `PATCH /api/admin/users/:id` (`isAdmin`, `blocked`)          | ❌    | yes                                                     | [x]   | [ ] |
+| B5.3  | Create a one-time password reset link for a user                                               | `AdminSettings.tsx`                   |      | `POST /api/admin/users/:id/reset-link`                       | ❌    | yes; copy                                               | [x]   | [ ] |
+| B5.4  | Turn off a user's two-step verification                                                        | `AdminSettings.tsx`                   |      | `POST /api/admin/users/:id/totp/disable`                     | ❌    | yes                                                     | [x]   | [ ] |
+| B5.5  | Delete a blocked account permanently (type its email; a backup is made first)                  | `AdminSettings.tsx`                   |      | `DELETE /api/admin/users/:id` (`{confirm}`)                  | ❌    | yes                                                     | [x]   | [ ] |
+| B5.6  | Choose registration: Nobody, With an invitation, Anyone                                        | `AdminSettings.tsx`                   |      | `GET`/`PUT /api/admin/registration`                          | ❌    | yes                                                     | [x]   | [ ] |
+| B5.7  | Invitations: create a link (once, 14 days; shown once), list with status, withdraw             | `InvitationSettings.tsx`, `invite.ts` |      | `GET`/`POST /api/invitations`, `DELETE /api/invitations/:id` | ❌    | yes; the link points to the web app                      | [x]   | [ ] |
+| B5.8  | Backups: list (kind, date), back up now, download, restore (type "restore"; the server restarts) | `AdminSettings.tsx`                 |      | `GET`/`POST /api/admin/backups`, `GET /api/admin/backups/:name`, `POST /api/admin/backups/:name/restore` | ❌ (§9.5 covers what a restore does to sync) | yes; download with a save dialog; after a restore, wait for `/api/health` | [x]   | [ ] |
+| B5.9  | Mail: is it set up, from which address; send a test mail                                       | `AdminSettings.tsx`                   |      | `GET /api/admin/mail`, `POST /api/admin/mail/test`           | ❌    | yes                                                     | [x]   | [ ] |
 | B5.10 | Accept an invitation link in the native app                                                    | `AuthScreen.tsx`, `invite.ts`         |      | `GET /api/auth/invite/:token`, `POST /api/auth/register`     | ⚠️   | optional: handle `https://<server>/?invite=` or paste the link | [x] | [ ] |
 
 ### B6. Data: export, import, importers
 
 | Id   | User can                                                                                     | Web                       | Keys | Endpoints                                          | Spec                    | Desktop                                                     | L   | A   |
 | ---- | -------------------------------------------------------------------------------------------- | ------------------------- | ---- | -------------------------------------------------- | ----------------------- | ----------------------------------------------------------- | --- | --- |
-| B6.1 | Export everything as one JSON file                                                           | `Settings.tsx` `DataTab`  |      | `GET /api/export`                                  | ❌ (format in README)    | yes; save dialog                                            | [x] † | [ ] |
-| B6.2 | Import an export file (merge; new, updated, unchanged, skipped per kind)                     | `Settings.tsx` `DataTab`  |      | `POST /api/import?mode=merge\|reject` (≤ 50 MB)    | ❌                       | yes; open dialog, confirm, show counts                      | [x] † | [ ] |
+| B6.1 | Export everything as one JSON file                                                           | `Settings.tsx` `DataTab`  |      | `GET /api/export`                                  | ❌ (format in README)    | yes; save dialog                                            | [x]   | [ ] |
+| B6.2 | Import an export file (merge; new, updated, unchanged, skipped per kind)                     | `Settings.tsx` `DataTab`  |      | `POST /api/import?mode=merge\|reject` (≤ 50 MB)    | ❌                       | yes; open dialog, confirm, show counts                      | [x]   | [ ] |
 | B6.3 | Import from TickTick (CSV, API dump), Todoist (CSV) and a generic CSV                        | not in the web app: `packages/mcp/src/import/cli.ts` (`dingen-import`) | | an agent token, sync | ❌ | **not a client feature**: a CLI with an agent token. No parity work; at most a link to the docs | n/a | n/a |
 | B6.4 | Reset a forgotten password from the mailed link                                              | `AuthScreen.tsx` (`reset`), `reset.ts` | | `GET /api/auth/reset/:token`, `POST /api/auth/reset` | ❌ | stays in the web app; the link opens the browser | n/a | n/a |
-| B6.5 | Demo server: sign in as a demo account without a password                                   | `AuthScreen.tsx`          |      | `GET /api/auth/demo`, `POST /api/auth/demo/:email` | ⚠️ (`status.demo`)       | optional (nice for screenshots and trying the app)           | [x] † | [ ] |
+| B6.5 | Demo server: sign in as a demo account without a password                                   | `AuthScreen.tsx`          |      | `GET /api/auth/demo`, `POST /api/auth/demo/:email` | ⚠️ (`status.demo`)       | optional (nice for screenshots and trying the app)           | [x]   | [ ] |
 
 ### B7. Everything else
 

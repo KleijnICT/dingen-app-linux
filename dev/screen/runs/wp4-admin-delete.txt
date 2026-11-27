@@ -1,9 +1,0 @@
-action:win.settings
-wait:800
-click:#settings:admin
-wait:2000
-click:#user-menu:invited@example.com
-wait:400
-click:Block@sheet
-wait:600
-shot:wp4-block-question
