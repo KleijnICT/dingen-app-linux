@@ -789,6 +789,26 @@ mod tests {
     }
 
     #[test]
+    fn an_inbox_task_dropped_on_a_project_moves_into_it() {
+        // The sidebar's project is a drop place for this move (Spot::Project).
+        let mut replica = seeded();
+        let before = replica.account().unwrap();
+        assert_eq!(before.task(&id(20)).unwrap().when, When::Inbox);
+        let target = MoveTarget::Project {
+            project_id: id(2),
+            heading_id: None,
+        };
+        let account = apply(&mut replica, &move_tasks(&[id(20)], &target));
+        let moved = account.task(&id(20)).unwrap();
+        assert_eq!(moved.project_id.as_deref(), Some(id(2).as_str()));
+        assert_eq!(moved.when, When::Anytime);
+        assert_eq!(
+            order_in_project(&account, &id(2)),
+            ["one", "two", "three", "loose"]
+        );
+    }
+
+    #[test]
     fn tags_are_found_or_made() {
         let mut replica = seeded();
         let account = replica.account().unwrap();
