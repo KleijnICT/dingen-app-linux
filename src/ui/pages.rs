@@ -76,7 +76,7 @@ pub(super) fn inline_entry(
     let entry = gtk::Entry::new();
     entry.set_widget_name(name);
     entry.set_text(value);
-    entry.set_placeholder_text(Some(placeholder));
+    a11y::placeholder(&entry, Some(placeholder));
     entry.set_has_frame(false);
     for class in classes {
         entry.add_css_class(class);
@@ -124,6 +124,7 @@ pub(super) fn notes_view(
     settle_height(&view);
     linkify(&view);
     view.buffer().set_text(value);
+    a11y::name(&view, placeholder);
     let hint = label(placeholder, &["notes-hint"]);
     hint.set_can_target(false);
     hint.set_valign(gtk::Align::Start);
@@ -339,11 +340,14 @@ impl Ui {
         check.set_child(Some(&pie));
         check.add_css_class("project-check");
         check.set_widget_name("project-check");
-        check.set_tooltip_text(Some(if done {
-            tr("Reopen project")
-        } else {
-            tr("Complete project")
-        }));
+        a11y::tip(
+            &check,
+            Some(if done {
+                tr("Reopen project")
+            } else {
+                tr("Complete project")
+            }),
+        );
         let (ui, pid) = (self.clone(), id.clone());
         check.connect_clicked(move |_| {
             ui.write(vec![Op::Act(Action::ToggleProject {
@@ -1051,6 +1055,7 @@ fn fill_appearance(
     for name in std::iter::once(None).chain(AREA_ICONS.iter().map(|n| Some(*n))) {
         let button = gtk::Button::new();
         button.set_child(Some(&area_icon(name, &color, 18)));
+        a11y::name(&button, a11y::icon_word(name));
         button.add_css_class("picker-item");
         button.set_widget_name(&format!("area-icon:{}", name.unwrap_or("default")));
         if current_icon.as_deref() == name {
@@ -1070,6 +1075,7 @@ fn fill_appearance(
         swatch.add_css_class("swatch");
         swatch.add_css_class(&format!("swatch-{name}"));
         swatch.set_widget_name(&format!("area-color:{name}"));
+        a11y::name(&swatch, a11y::color_word(name));
         if current_color.as_deref().unwrap_or("gray") == name {
             swatch.add_css_class("pressed");
         }

@@ -52,7 +52,7 @@ impl Ui {
         button.add_css_class(class);
         if rail {
             button.add_css_class("rail-item");
-            button.set_tooltip_text(Some(title));
+            a11y::tip(&button, Some(title));
             content.set_halign(gtk::Align::Center);
         }
         let name = match &page {
@@ -306,11 +306,14 @@ impl Ui {
         };
         self.sidebar_fold
             .set_child(Some(&icon(fold, palette.get("muted"), 16)));
-        self.sidebar_fold.set_tooltip_text(Some(if rail {
-            tr("Expand sidebar")
-        } else {
-            tr("Collapse sidebar")
-        }));
+        a11y::tip(
+            &self.sidebar_fold,
+            Some(if rail {
+                tr("Expand sidebar")
+            } else {
+                tr("Collapse sidebar")
+            }),
+        );
         self.sidebar_fold
             .set_halign(if rail { gtk::Align::Center } else { gtk::Align::End });
         self.sidebar_fold.set_hexpand(rail);
@@ -395,10 +398,13 @@ impl Ui {
             Edge::Right => "grip:sidebar",
             Edge::Left => "grip:panel",
         });
-        grip.set_tooltip_text(Some(match edge {
-            Edge::Right => tr("Resize sidebar"),
-            Edge::Left => tr("Resize task panel"),
-        }));
+        a11y::tip(
+            grip,
+            Some(match edge {
+                Edge::Right => tr("Resize sidebar"),
+                Edge::Left => tr("Resize task panel"),
+            }),
+        );
         let drag = gtk::GestureDrag::new();
         let start = Rc::new(Cell::new(0));
         let (ui, s) = (self.clone(), start.clone());

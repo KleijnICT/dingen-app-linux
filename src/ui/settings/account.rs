@@ -23,7 +23,7 @@ fn password_entry(name: &str, placeholder: &str) -> gtk::PasswordEntry {
     entry.set_widget_name(name);
     entry.add_css_class("field");
     entry.set_show_peek_icon(true);
-    entry.set_placeholder_text(Some(placeholder));
+    a11y::placeholder(&entry, Some(placeholder));
     entry
 }
 
@@ -290,7 +290,7 @@ fn show(ui: &Rc<Ui>, body: &gtk::Box, step: Step, error: Option<String>) {
             pair.append(&key);
             body.append(&pair);
             let code = gtk::Entry::new();
-            code.set_placeholder_text(Some(tr("Code from the app")));
+            a11y::placeholder(&code, Some(tr("Code from the app")));
             code.add_css_class("field");
             code.set_widget_name("two-step:code");
             code.set_max_width_chars(10);

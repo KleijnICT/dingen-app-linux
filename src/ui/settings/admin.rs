@@ -353,7 +353,7 @@ fn delete_form(ui: &Rc<Ui>, users: &gtk::Box, slot: &gtk::Box, id: &str, email: 
     .replace("{email}", email)));
     let typed = gtk::Entry::new();
     typed.add_css_class("field");
-    typed.set_placeholder_text(Some(tr("Email address of the account")));
+    a11y::placeholder(&typed, Some(tr("Email address of the account")));
     typed.set_widget_name("admin:delete-email");
     form.append(&typed);
     let error = label("", &["signin-error"]);
@@ -434,9 +434,11 @@ fn fill_registration(ui: &Rc<Ui>, group: &gtk::Box) {
                 }
             };
             let line = row_box(12);
-            line.append(&label(tr("Who can create an account"), &[]));
+            let who = label(tr("Who can create an account"), &[]);
+            line.append(&who);
             let names: Vec<&str> = MODES.iter().map(|(_, name, _)| tr(name)).collect();
             let choice = gtk::DropDown::from_strings(&names);
+            a11y::labelled_by(&choice, &who);
             choice.set_widget_name("admin:registration");
             choice.set_selected(MODES.iter().position(|(id, _, _)| *id == mode).unwrap_or(0) as u32);
             line.append(&choice);
@@ -771,7 +773,10 @@ fn restore_form(ui: &Rc<Ui>, group: &gtk::Box, slot: &gtk::Box, name: &str, at: 
     .replace("{date}", &moment_text(at))));
     let typed = gtk::Entry::new();
     typed.add_css_class("field");
-    typed.set_placeholder_text(Some(&tr("Type “{word}” to confirm").replace("{word}", word)));
+    a11y::placeholder(
+        &typed,
+        Some(&tr("Type “{word}” to confirm").replace("{word}", word)),
+    );
     typed.set_widget_name("admin:restore-word");
     form.append(&typed);
     let error = label("", &["signin-error"]);

@@ -297,9 +297,10 @@ fn draw_editor(ui: &Rc<Ui>, root: &gtk::Box, id: Option<String>, draft: &Rc<RefC
         &["settings-group-title"],
     ));
     let name = gtk::Entry::new();
-    name.set_placeholder_text(Some(tr("e.g. Claude on the Mac")));
+    a11y::placeholder(&name, Some(tr("e.g. Claude on the Mac")));
     name.add_css_class("field");
     name.set_widget_name("agent:name");
+    a11y::name(&name, tr("Name"));
     name.set_text(&draft.borrow().name);
     let d = draft.clone();
     name.connect_changed(move |e| d.borrow_mut().name = e.text().to_string());
@@ -314,6 +315,7 @@ fn draw_editor(ui: &Rc<Ui>, root: &gtk::Box, id: Option<String>, draft: &Rc<RefC
         let button = gtk::Button::new();
         let color = palette.area(Some(draft.borrow().color.as_str())).to_string();
         button.set_child(Some(&area_icon(Some(icon_id), &color, 18)));
+        a11y::name(&button, a11y::icon_word(Some(icon_id)));
         button.add_css_class("picker-item");
         button.set_widget_name(&format!("agent-icon:{icon_id}"));
         if draft.borrow().icon == icon_id {
@@ -333,6 +335,7 @@ fn draw_editor(ui: &Rc<Ui>, root: &gtk::Box, id: Option<String>, draft: &Rc<RefC
         swatch.add_css_class("swatch");
         swatch.add_css_class(&format!("swatch-{c}"));
         swatch.set_widget_name(&format!("agent-color:{c}"));
+        a11y::name(&swatch, a11y::color_word(c));
         if draft.borrow().color == c {
             swatch.add_css_class("pressed");
         }
@@ -360,9 +363,10 @@ fn draw_editor(ui: &Rc<Ui>, root: &gtk::Box, id: Option<String>, draft: &Rc<RefC
         let names: Vec<&str> = LEVELS.iter().map(|l| level_name(l)).collect();
         let level = gtk::DropDown::from_strings(&names);
         level.set_selected(LEVELS.iter().position(|l| *l == grant.level).unwrap_or(0) as u32);
-        level.set_tooltip_text(Some(
-            &tr("Level for {scope}").replace("{scope}", &scope_name(ui, grant)),
-        ));
+        a11y::tip(
+            &level,
+            Some(&tr("Level for {scope}").replace("{scope}", &scope_name(ui, grant))),
+        );
         level.set_widget_name(&format!("grant-level:{}", grant.key()));
         let (d, g) = (draft.clone(), grant.clone());
         level.connect_selected_notify(move |l| {
@@ -378,9 +382,10 @@ fn draw_editor(ui: &Rc<Ui>, root: &gtk::Box, id: Option<String>, draft: &Rc<RefC
         let remove = gtk::Button::new();
         remove.set_child(Some(&icon("x", palette.get("muted"), 14)));
         remove.add_css_class("icon-button");
-        remove.set_tooltip_text(Some(
-            &tr("Remove access to {scope}").replace("{scope}", &scope_name(ui, grant)),
-        ));
+        a11y::tip(
+            &remove,
+            Some(&tr("Remove access to {scope}").replace("{scope}", &scope_name(ui, grant))),
+        );
         let (d, g, r) = (draft.clone(), grant.clone(), redraw.clone());
         remove.connect_clicked(move |_| {
             let next = agents::with_grant(&d.borrow().grants, &g.scope, g.id.as_deref(), None);
@@ -426,6 +431,7 @@ fn draw_editor(ui: &Rc<Ui>, root: &gtk::Box, id: Option<String>, draft: &Rc<RefC
     let refs: Vec<&str> = names.iter().map(String::as_str).collect();
     let add = gtk::DropDown::from_strings(&refs);
     add.set_widget_name("agent:add-scope");
+    a11y::name(&add, tr("Give access to…"));
     add.set_halign(gtk::Align::Start);
     let (d, r) = (draft.clone(), redraw.clone());
     add.connect_selected_notify(move |dd| {

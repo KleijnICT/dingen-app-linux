@@ -137,6 +137,7 @@ pub(super) fn date_button(
     let pick = Rc::new(pick);
     let button = ui.sheet_button(&shown, None, classes, name, move |popover| {
         let calendar = gtk::Calendar::new();
+        a11y::name(&calendar, tr("Pick a date"));
         calendar.add_css_class("date-picker");
         if let Some(day) = current.as_deref().and_then(local_date) {
             calendar.select_day(&day);
@@ -168,7 +169,7 @@ impl Ui {
         let button = gtk::MenuButton::new();
         button.set_child(Some(child));
         button.set_has_frame(false);
-        button.set_tooltip_text(tooltip);
+        a11y::tip(&button, tooltip);
         button.set_widget_name(name);
         for class in classes {
             button.add_css_class(class);
@@ -584,6 +585,7 @@ fn fill_when_picker(
     chips.append(&pick);
     root.append(&chips);
     let calendar = gtk::Calendar::new();
+    a11y::name(&calendar, tr("Pick a date"));
     calendar.add_css_class("date-picker");
     if let Some(day) = date.as_deref().and_then(local_date) {
         calendar.select_day(&day);

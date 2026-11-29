@@ -573,6 +573,10 @@ impl Ui {
             clear_button.set_child(Some(&icon("x", palette.get("muted"), 12)));
             clear_button.add_css_class("tag-remove");
             clear_button.set_widget_name(&format!("filter-clear:{kind}"));
+            a11y::tip(
+                &clear_button,
+                Some(&tr("Remove filter {name}").replace("{name}", &text)),
+            );
             let (ui, list) = (self.clone(), list.to_string());
             clear_button.connect_clicked(move |_| {
                 match kind {

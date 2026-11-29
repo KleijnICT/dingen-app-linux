@@ -233,7 +233,7 @@ impl Ui {
         let names: Vec<&str> = people.iter().map(|(_, n)| n.as_str()).collect();
         let who = gtk::DropDown::from_strings(&names);
         who.set_widget_name("activity:who");
-        who.set_tooltip_text(Some(tr("Who")));
+        a11y::tip(&who, Some(tr("Who")));
         let current = self.activity_who.borrow().clone();
         who.set_selected(people.iter().position(|(id, _)| *id == current).unwrap_or(0) as u32);
         let ui = self.clone();
@@ -248,7 +248,7 @@ impl Ui {
         let period_names: Vec<&str> = PERIODS.iter().map(|(_, n)| tr(n)).collect();
         let period = gtk::DropDown::from_strings(&period_names);
         period.set_widget_name("activity:period");
-        period.set_tooltip_text(Some(tr("Period")));
+        a11y::tip(&period, Some(tr("Period")));
         let current = self.activity_period.borrow().clone();
         period.set_selected(PERIODS.iter().position(|(id, _)| *id == current).unwrap_or(0) as u32);
         let ui = self.clone();

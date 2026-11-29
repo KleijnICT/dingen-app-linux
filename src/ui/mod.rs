@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+mod a11y;
 mod activity;
 mod calendar;
 #[cfg(debug_assertions)]
@@ -646,7 +647,7 @@ pub fn build(app: &adw::Application, show: bool) {
 
     let settings = gtk::Button::new();
     settings.set_child(Some(&icon("settings", palette.get("muted"), 16)));
-    settings.set_tooltip_text(Some(tr("Settings")));
+    a11y::tip(&settings, Some(tr("Settings")));
     settings.add_css_class("icon-button");
     settings.set_action_name(Some("win.settings"));
     settings.set_widget_name("sidebar:settings");

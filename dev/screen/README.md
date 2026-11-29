@@ -62,6 +62,7 @@ Screenshots land in `$DINGEN_SCREEN_DIR/shots`; never commit them.
 | `demo-signin.txt` | `server.sh up demo`, a fresh run directory | Demo accounts; the empty Logbook |
 | `tour.txt` | `TAG` replaced; `ADW_DEBUG_COLOR_SCHEME` or `DINGEN_STATE_HOME` | Main screens per theme |
 | `theme-switch.txt` | a theme copy, replaced while it runs | The theme following live |
+| `a11y.txt` | | Every screen and sheet: controls without a name for screen readers (`dev: a11y` lines) |
 
 The portal's file dialogs cannot be driven by a script; `DINGEN_EXPORT_FILE`
 and `DINGEN_IMPORT_FILE` (debug builds) stand in for their answer. Dragging

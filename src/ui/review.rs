@@ -210,8 +210,10 @@ impl Ui {
         root.set_width_request(264);
         root.add_css_class("review-every");
         let line = row_box(8);
-        line.append(&label(tr("Review every"), &[]));
+        let every_label = label(tr("Review every"), &[]);
+        line.append(&every_label);
         let n = gtk::SpinButton::with_range(1.0, 999.0, 1.0);
+        a11y::labelled_by(&n, &every_label);
         n.set_value(every.n as f64);
         n.set_widget_name("review-every:n");
         line.append(&n);
@@ -221,6 +223,7 @@ impl Ui {
             .map(|u| tr(u))
             .collect();
         let unit = gtk::DropDown::from_strings(&names);
+        a11y::labelled_by(&unit, &every_label);
         unit.set_selected(units.iter().position(|u| *u == every.unit).unwrap_or(1) as u32);
         unit.set_widget_name("review-every:unit");
         line.append(&unit);

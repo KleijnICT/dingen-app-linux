@@ -40,7 +40,7 @@ fn fill_tags(ui: &Rc<Ui>, body: &gtk::Box, message: Option<String>) {
 
     let add = gtk::Entry::new();
     add.set_widget_name("edit:new-tag");
-    add.set_placeholder_text(Some(tr("New tag…")));
+    a11y::placeholder(&add, Some(tr("New tag…")));
     add.add_css_class("field");
     let (ui2, refill2) = (ui.clone(), refill.clone());
     add.connect_activate(move |entry| {
@@ -89,7 +89,10 @@ fn fill_tags(ui: &Rc<Ui>, body: &gtk::Box, message: Option<String>) {
         entry.set_has_frame(false);
         entry.add_css_class("tag-input");
         entry.set_hexpand(true);
-        entry.set_tooltip_text(Some(&tr("New name for {name}").replace("{name}", &tag.title)));
+        a11y::tip(
+            &entry,
+            Some(&tr("New name for {name}").replace("{name}", &tag.title)),
+        );
         let (ui2, id, refill2) = (ui.clone(), tag.id.clone(), refill.clone());
         let rename = move |entry: &gtk::Entry| {
             let account = ui2.account.borrow().clone();

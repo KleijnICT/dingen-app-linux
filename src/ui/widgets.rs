@@ -168,7 +168,7 @@ pub(super) fn icon_button(name: &str, tooltip: &str, palette: &Palette) -> gtk::
     let button = gtk::Button::new();
     button.set_child(Some(&icon(name, palette.get("muted"), 18)));
     button.add_css_class("icon-button");
-    button.set_tooltip_text(Some(tooltip));
+    super::a11y::tip(&button, Some(tooltip));
     button.set_valign(gtk::Align::Center);
     button
 }
@@ -181,7 +181,7 @@ pub(super) fn pane_head() -> gtk::Box {
 
 pub(super) fn entry(placeholder: &str, purpose: gtk::InputPurpose) -> gtk::Entry {
     let entry = gtk::Entry::new();
-    entry.set_placeholder_text(Some(placeholder));
+    super::a11y::placeholder(&entry, Some(placeholder));
     entry.set_input_purpose(purpose);
     entry.add_css_class("field");
     entry

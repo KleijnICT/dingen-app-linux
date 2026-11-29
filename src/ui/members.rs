@@ -138,7 +138,7 @@ impl Ui {
         }
         let stack = row_box(2);
         stack.set_valign(gtk::Align::Center);
-        stack.set_tooltip_text(Some(tr("Members")));
+        a11y::tip(&stack, Some(tr("Members")));
         for (member, _) in entries {
             stack.append(&avatar(self, self.member(&member).as_ref(), &member, 22));
         }
@@ -178,7 +178,7 @@ impl Ui {
                 let agent_id = member.trim_start_matches("agent:").to_string();
                 let dropdown = gtk::DropDown::from_strings(&level_names);
                 dropdown.set_selected(levels.iter().position(|l| l == level).unwrap_or(0) as u32);
-                dropdown.set_tooltip_text(Some(&tr("Level of {name}").replace("{name}", &name)));
+                a11y::tip(&dropdown, Some(&tr("Level of {name}").replace("{name}", &name)));
                 dropdown.set_widget_name(&format!("members-level:{name}"));
                 let (ui, aid, place) = (self.clone(), agent_id.clone(), id.to_string());
                 dropdown.connect_selected_notify(move |d| {
@@ -238,8 +238,10 @@ impl Ui {
             let refs: Vec<&str> = names.iter().map(String::as_str).collect();
             let pick = gtk::DropDown::from_strings(&refs);
             pick.set_widget_name("members-add");
+            a11y::name(&pick, tr("Add an agent…"));
             pick.set_hexpand(true);
             let level = gtk::DropDown::from_strings(&level_names);
+            a11y::name(&level, tr("Level"));
             level.set_selected(1);
             let add = gtk::Button::with_label(tr("Add"));
             add.add_css_class("button-quiet");

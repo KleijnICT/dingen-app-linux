@@ -212,8 +212,7 @@ impl SignIn {
         } else {
             "Enter the 6-digit code from your authenticator app."
         }));
-        self.code
-            .set_placeholder_text(Some(tr(if on { "Recovery code" } else { "Code" })));
+        a11y::placeholder(&self.code, Some(tr(if on { "Recovery code" } else { "Code" })));
         self.code_toggle.set_label(tr(if on {
             "Use the code from the app"
         } else {
@@ -421,7 +420,9 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     };
     let field = |name: &str, input: &gtk::Widget| {
         let field = column(4);
-        field.append(&label(name, &["field-name"]));
+        let shown = label(name, &["field-name"]);
+        a11y::labelled_by(input, &shown);
+        field.append(&shown);
         field.append(input);
         field
     };

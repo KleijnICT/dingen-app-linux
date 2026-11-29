@@ -37,11 +37,11 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
 
     let add = group(tr("Add calendar"));
     let name = gtk::Entry::new();
-    name.set_placeholder_text(Some(tr("Name, e.g. Work")));
+    a11y::placeholder(&name, Some(tr("Name, e.g. Work")));
     name.add_css_class("field");
     name.set_widget_name("calendar:new-name");
     let url = gtk::Entry::new();
-    url.set_placeholder_text(Some(tr("Secret iCal address (https:// or webcal://)")));
+    a11y::placeholder(&url, Some(tr("Secret iCal address (https:// or webcal://)")));
     url.add_css_class("field");
     url.set_widget_name("calendar:new-url");
     let error = label("", &["signin-error"]);
@@ -169,7 +169,7 @@ fn row(ui: &Rc<Ui>, list: &gtk::Box, calendar: &Value) -> gtk::Widget {
     entry.set_has_frame(false);
     entry.add_css_class("heading-input");
     entry.set_hexpand(true);
-    entry.set_tooltip_text(Some(tr("Calendar name")));
+    a11y::tip(&entry, Some(tr("Calendar name")));
     entry.set_widget_name(&format!("calendar-name:{name}"));
     let c = change.clone();
     let saved = name.clone();
@@ -230,7 +230,7 @@ fn row(ui: &Rc<Ui>, list: &gtk::Box, calendar: &Value) -> gtk::Widget {
         let swatch = gtk::Button::new();
         swatch.add_css_class("swatch");
         swatch.add_css_class(&format!("swatch-{c}"));
-        swatch.set_tooltip_text(Some(c));
+        a11y::tip(&swatch, Some(a11y::color_word(c)));
         swatch.set_widget_name(&format!("calendar-color:{name}:{c}"));
         if color.as_deref().unwrap_or("gray") == c {
             swatch.add_css_class("pressed");
@@ -256,8 +256,10 @@ fn row(ui: &Rc<Ui>, list: &gtk::Box, calendar: &Value) -> gtk::Widget {
     }
     let names: Vec<&str> = areas.iter().map(|(_, n)| n.as_str()).collect();
     let line = row_box(8);
-    line.append(&label(tr("Area"), &["settings-hint"]));
+    let area_label = label(tr("Area"), &["settings-hint"]);
+    line.append(&area_label);
     let dropdown = gtk::DropDown::from_strings(&names);
+    a11y::labelled_by(&dropdown, &area_label);
     dropdown.set_widget_name(&format!("calendar-area:{name}"));
     dropdown.set_selected(areas.iter().position(|(id, _)| *id == area).unwrap_or(0) as u32);
     let ids: Vec<Option<String>> = areas.iter().map(|(id, _)| id.clone()).collect();

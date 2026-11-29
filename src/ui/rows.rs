@@ -243,11 +243,14 @@ impl Ui {
         check.add_css_class("check");
         check.set_valign(gtk::Align::Center);
         check.set_widget_name(&format!("check:{}", task.id));
-        check.set_tooltip_text(Some(if done {
-            tr("Mark as open")
-        } else {
-            tr("Mark as done")
-        }));
+        a11y::tip(
+            &check,
+            Some(if done {
+                tr("Mark as open")
+            } else {
+                tr("Mark as done")
+            }),
+        );
         if done {
             check.add_css_class("done");
             check.set_child(Some(&icon("check", palette.get("on_accent"), 12)));
@@ -267,6 +270,8 @@ impl Ui {
             label(&task.title, &["task-title"])
         };
         title.set_ellipsize(pango::EllipsizeMode::End);
+        // The row, reached with the keyboard, is read out as its title.
+        a11y::labelled_by(&row, &title);
         if self.fresh.borrow().contains(&task.id) && *self.page.borrow() == Page::Today {
             // New in Today: a dot before the title.
             let line = row_box(6);

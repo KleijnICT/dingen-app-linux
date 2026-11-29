@@ -106,6 +106,12 @@ fn field_row(name: &str, value: &impl IsA<gtk::Widget>) -> gtk::Box {
     let label = label(name, &["panel-field-label"]);
     label.set_valign(gtk::Align::Start);
     label.set_width_request(88);
+    // A field the value is typed or picked in is named after the word; a
+    // button keeps the words it shows (its value) as its name.
+    let control = value.as_ref();
+    if control.is::<gtk::Entry>() || control.is::<gtk::DropDown>() || control.is::<gtk::SpinButton>() {
+        a11y::labelled_by(control, &label);
+    }
     row.append(&label);
     value.as_ref().set_hexpand(true);
     row.append(value);
@@ -132,7 +138,7 @@ fn small_x(palette: &Palette, tooltip: &str, name: &str) -> gtk::Button {
     button.set_child(Some(&icon("x", palette.get("muted"), 14)));
     button.add_css_class("icon-button");
     button.add_css_class("small");
-    button.set_tooltip_text(Some(tooltip));
+    a11y::tip(&button, Some(tooltip));
     button.set_widget_name(name);
     button.set_valign(gtk::Align::Center);
     button
@@ -186,11 +192,14 @@ impl Ui {
         check.set_widget_name("panel:check");
         check.set_valign(gtk::Align::Start);
         check.set_margin_top(4);
-        check.set_tooltip_text(Some(if done {
-            tr("Mark as open")
-        } else {
-            tr("Mark as done")
-        }));
+        a11y::tip(
+            &check,
+            Some(if done {
+                tr("Mark as open")
+            } else {
+                tr("Mark as done")
+            }),
+        );
         if done {
             check.add_css_class("done");
             check.set_child(Some(&icon("check", palette.get("on_accent"), 12)));
@@ -272,7 +281,7 @@ impl Ui {
                 let button = gtk::Button::new();
                 button.set_child(Some(&content));
                 button.add_css_class("panel-add-button");
-                button.set_tooltip_text(Some(tr(tooltip)));
+                a11y::tip(&button, Some(tr(tooltip)));
                 button.set_widget_name(&format!("add:{field}"));
                 let ui = self.clone();
                 button.connect_clicked(move |_| ui.add_field(field));
@@ -350,6 +359,7 @@ impl Ui {
     fn title_view(self: &Rc<Self>, task: &Task) -> gtk::TextView {
         let view = gtk::TextView::new();
         view.set_widget_name("edit:title");
+        a11y::name(&view, tr("Title"));
         view.add_css_class("editor-title");
         view.set_wrap_mode(gtk::WrapMode::WordChar);
         view.set_hexpand(true);
@@ -612,7 +622,7 @@ impl Ui {
             time.add_css_class("chip");
             time.add_css_class("small");
             time.add_css_class("time-input");
-            time.set_tooltip_text(Some(tr("Reminder time")));
+            a11y::tip(&time, Some(tr("Reminder time")));
             let (ui, id, days) = (self.clone(), task.id.clone(), reminder.days_before);
             let save = move |entry: &gtk::Entry| {
                 let text = entry.text().trim().to_string();
@@ -674,7 +684,7 @@ impl Ui {
         let names: Vec<&str> = choices.iter().map(|(_, n)| n.as_str()).collect();
         let dropdown = gtk::DropDown::from_strings(&names);
         dropdown.set_widget_name("field:assignee");
-        dropdown.set_tooltip_text(Some(tr("Assigned to")));
+        a11y::tip(&dropdown, Some(tr("Assigned to")));
         dropdown.set_selected(
             choices
                 .iter()
@@ -732,8 +742,8 @@ impl Ui {
         let custom = task.duration.filter(|d| !edit::DURATION_CHOICES.contains(d));
         let entry = gtk::Entry::new();
         entry.set_widget_name("edit:duration");
-        entry.set_placeholder_text(Some(tr("other")));
-        entry.set_tooltip_text(Some(tr("Other duration, in minutes")));
+        a11y::placeholder(&entry, Some(tr("other")));
+        a11y::tip(&entry, Some(tr("Other duration, in minutes")));
         entry.set_width_chars(6);
         entry.set_max_width_chars(6);
         entry.add_css_class("chip");
@@ -893,8 +903,10 @@ impl Ui {
         let basis = text("basis").unwrap_or_else(|| "schedule".into());
 
         let line = row_box(8);
-        line.append(&label(tr("Every"), &[]));
+        let every_label = label(tr("Every"), &[]);
+        line.append(&every_label);
         let every = gtk::SpinButton::with_range(1.0, 999.0, 1.0);
+        a11y::labelled_by(&every, &every_label);
         every.set_widget_name("edit:repeat-every");
         every.set_value(rule.get("every").and_then(Value::as_i64).unwrap_or(1) as f64);
         let s = set.clone();
@@ -907,6 +919,7 @@ impl Ui {
             .collect();
         let dropdown = gtk::DropDown::from_strings(&names);
         dropdown.set_widget_name("repeat:unit");
+        a11y::labelled_by(&dropdown, &every_label);
         dropdown.set_selected(units.iter().position(|u| *u == unit).unwrap_or(1) as u32);
         let s = set.clone();
         dropdown.connect_selected_notify(move |d| {
@@ -989,12 +1002,14 @@ impl Ui {
         }
         form.append(&line);
         let line = row_box(8);
-        line.append(&label(tr("Deadline, days after"), &[]));
+        let days_label = label(tr("Deadline, days after"), &[]);
+        line.append(&days_label);
         let days = gtk::Entry::new();
+        a11y::labelled_by(&days, &days_label);
         days.set_widget_name("edit:repeat-deadline");
         days.set_width_chars(4);
         days.set_max_width_chars(4);
-        days.set_placeholder_text(Some("–"));
+        a11y::placeholder(&days, Some("–"));
         days.add_css_class("chip");
         days.add_css_class("small");
         if let Some(n) = rule.get("deadlineDays").and_then(Value::as_i64) {
@@ -1085,11 +1100,14 @@ impl Ui {
             check.add_css_class("small");
             check.set_valign(gtk::Align::Center);
             check.set_widget_name(&format!("item-check:{}", item.id));
-            check.set_tooltip_text(Some(if item.done {
-                tr("Mark item as open")
-            } else {
-                tr("Mark item as done")
-            }));
+            a11y::tip(
+                &check,
+                Some(if item.done {
+                    tr("Mark item as open")
+                } else {
+                    tr("Mark item as done")
+                }),
+            );
             if item.done {
                 check.add_css_class("done");
                 check.set_child(Some(&icon("check", palette.get("on_accent"), 10)));
@@ -1102,7 +1120,7 @@ impl Ui {
             let entry = gtk::Entry::new();
             entry.set_widget_name(&format!("edit:item:{}", item.id));
             entry.set_text(&item.title);
-            entry.set_placeholder_text(Some(tr("Checklist item")));
+            a11y::placeholder(&entry, Some(tr("Checklist item")));
             entry.set_has_frame(false);
             entry.add_css_class("checklist-input");
             entry.set_hexpand(true);
@@ -1181,7 +1199,7 @@ impl Ui {
         new_row.append(&icon("plus", palette.get("muted"), 14));
         let entry = gtk::Entry::new();
         entry.set_widget_name("edit:check-new");
-        entry.set_placeholder_text(Some(tr("New item")));
+        a11y::placeholder(&entry, Some(tr("New item")));
         entry.set_has_frame(false);
         entry.add_css_class("checklist-input");
         entry.set_hexpand(true);
@@ -1266,6 +1284,7 @@ impl Ui {
     ) -> gtk::Widget {
         let root = column(6);
         let calendar = gtk::Calendar::new();
+        a11y::name(&calendar, tr("Pick a date"));
         calendar.add_css_class("date-picker");
         if let Some(day) = current.and_then(local_date) {
             calendar.select_day(&day);
@@ -1315,7 +1334,10 @@ fn fill_tag_editor(
         let remove = gtk::Button::new();
         remove.set_child(Some(&icon("x", palette.get("muted"), 12)));
         remove.add_css_class("tag-remove");
-        remove.set_tooltip_text(Some(&tr("Remove tag {name}").replace("{name}", &tag.title)));
+        a11y::tip(
+            &remove,
+            Some(&tr("Remove tag {name}").replace("{name}", &tag.title)),
+        );
         remove.set_widget_name(&format!("tag-remove:{}", tag.title));
         let (ui2, root2, key2, state2, change2, tid) = (
             ui.clone(),
@@ -1335,7 +1357,7 @@ fn fill_tag_editor(
     }
     let entry = gtk::Entry::new();
     entry.set_widget_name(&format!("edit:tags:{key}"));
-    entry.set_placeholder_text(Some(tr("Add tag…")));
+    a11y::placeholder(&entry, Some(tr("Add tag…")));
     entry.set_has_frame(false);
     entry.add_css_class("tag-input");
     entry.set_text(typed);
@@ -1454,7 +1476,7 @@ fn fill_bulk_tags(ui: &Rc<Ui>, root: &gtk::Box, tasks: &Rc<Vec<String>>) {
     let account = ui.account.borrow().clone();
     let entry = gtk::Entry::new();
     entry.set_widget_name("edit:bulk-tags");
-    entry.set_placeholder_text(Some(tr("Add tag…")));
+    a11y::placeholder(&entry, Some(tr("Add tag…")));
     entry.add_css_class("field");
     let (ui2, root2, tasks2) = (ui.clone(), root.clone(), tasks.clone());
     entry.connect_activate(move |entry| {

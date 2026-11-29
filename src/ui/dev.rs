@@ -23,6 +23,8 @@
 //! - `shot:name` saves a screenshot of the DINGENTEST monitor in `DINGEN_SHOTS`
 //!   (only when every window on it is this app's)
 //! - `sheetshot:name` saves the open sheet (popover) as GTK draws it
+//! - `a11y:where` lists every control in the open windows without a name for
+//!   screen readers, and fails when there is one
 //! - `close` closes the window (as the window manager would); `quit` quits
 
 use super::*;
@@ -331,6 +333,19 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 .dynamic_cast_ref::<gtk::Editable>()
                 .ok_or("not a text field")?
                 .set_text(&text);
+        }
+        "a11y" => {
+            // Every control on screen, in every open window and sheet, has a name.
+            let mut found = Vec::new();
+            for top in gtk::Window::list_toplevels() {
+                found.extend(a11y::unnamed(&top));
+            }
+            for line in &found {
+                eprintln!("dev: a11y {rest}: no name: {line}");
+            }
+            if !found.is_empty() {
+                return Err(format!("{} control(s) without a name", found.len()));
+            }
         }
         "wait" => return Ok(rest.parse().ok()),
         "shot" => {

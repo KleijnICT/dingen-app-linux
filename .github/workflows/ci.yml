@@ -14,12 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: GTK and libadwaita
-        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libgtk-4-bin libadwaita-1-dev
       - name: Format
         run: cargo fmt --check
       - name: Lint
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
+      - name: Accessibility (GTK on a Broadway display)
+        run: dev/a11y-test.sh
       - name: Build
         run: cargo build --release

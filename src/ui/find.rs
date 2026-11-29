@@ -62,7 +62,7 @@ impl Ui {
         head.append(&icon("search", self.palette().get("muted"), 18));
         let entry = gtk::Entry::new();
         entry.set_widget_name("edit:search");
-        entry.set_placeholder_text(Some(tr("Search tasks, projects and areas")));
+        a11y::placeholder(&entry, Some(tr("Search tasks, projects and areas")));
         entry.set_has_frame(false);
         entry.set_hexpand(true);
         entry.add_css_class("search-input");
