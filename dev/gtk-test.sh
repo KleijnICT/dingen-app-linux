@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs the accessibility test (src/ui/a11y.rs) on a Broadway display of its
-# own: GTK draws for a web page nobody opens, never on the desktop's display.
-# Usage: dev/a11y-test.sh [extra cargo test arguments]
+# Runs the tests that need GTK (src/ui/gtk_checks.rs) on a Broadway display
+# of its own: GTK draws for a web page nobody opens, never on the desktop's
+# display. Usage: dev/gtk-test.sh [extra cargo test arguments]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -26,4 +26,4 @@ env -u WAYLAND_DISPLAY -u DISPLAY \
     GDK_BACKEND=broadway BROADWAY_DISPLAY="$display" \
     XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" \
     XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" \
-    cargo test -j2 a11y "$@"
+    cargo test -j2 gtk_checks "$@"

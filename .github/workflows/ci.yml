@@ -21,7 +21,7 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
-      - name: Accessibility (GTK on a Broadway display)
-        run: dev/a11y-test.sh
+      - name: Tests that need GTK (on a Broadway display)
+        run: dev/gtk-test.sh
       - name: Build
         run: cargo build --release

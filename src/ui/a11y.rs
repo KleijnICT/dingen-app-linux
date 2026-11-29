@@ -211,27 +211,12 @@ fn walk(widget: &gtk::Widget, found: &mut Vec<String>) {
     }
 }
 
-/// GTK is started for these tests only on a display meant for it: run them
-/// with `GDK_BACKEND=broadway` and a `gtk4-broadwayd` of your own
-/// (`dev/a11y-test.sh`), never on the desktop's own display.
 #[cfg(test)]
-pub(super) fn test_display() -> bool {
-    if std::env::var("GDK_BACKEND").as_deref() != Ok("broadway") {
-        return false;
-    }
-    gtk::init().expect("GTK on the Broadway display");
-    true
-}
-
-#[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
-    #[test]
-    fn finds_controls_without_a_name() {
-        if !test_display() {
-            return;
-        }
+    /// Run by `gtk_checks`, on the one thread GTK runs on.
+    pub(in crate::ui) fn finds_controls_without_a_name() {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let bare = gtk::Entry::new();
         bare.set_widget_name("bare");
@@ -271,8 +256,7 @@ mod tests {
             .collect();
         assert_eq!(names, ["bare", "icon-only", "switch", "row"], "{found:?}");
 
-        // The screens that can be built without a signed-in window. GTK runs
-        // on one thread, so they are all checked in this one test.
+        // The screens that can be built without a signed-in window.
         let (signin, _) = super::super::signin::build_signin();
         assert_eq!(unnamed(signin.upcast_ref()), Vec::<String>::new());
         let palette = crate::theme::Palette::dingen(false);

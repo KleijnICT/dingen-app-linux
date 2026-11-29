@@ -175,7 +175,7 @@ against a server of your own, with the guards that keep a test run away
 from your desktop, your keyring and Dingen's own server (its README).
 
 Every control carries a name for screen readers (`src/ui/a11y.rs`).
-`dev/a11y-test.sh` checks the screens that can be built without signing in
+`dev/gtk-test.sh` checks the screens that can be built without signing in
 with GTK on a Broadway display of its own (CI runs it too); the `a11y:` step
 (`dev/screen/runs/a11y.txt`) checks the others in a screen round.
 

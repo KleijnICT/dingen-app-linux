@@ -469,16 +469,26 @@ impl Ui {
                 source.set_icon(Some(&paintable), 12, 12);
             }
         });
+        // However the drag ends (dropped, dropped where nothing takes it,
+        // cancelled with Escape), nothing stays dimmed or marked.
         let ui = self.clone();
-        source.connect_drag_end(move |source, _, _| {
-            ui.show_drop_zones(false);
-            if let Some(widget) = source.widget() {
-                widget.remove_css_class("dragging");
-            }
+        source.connect_drag_cancel(move |_, _, _| {
+            ui.end_drag();
+            false
         });
+        let ui = self.clone();
+        source.connect_drag_end(move |_, _, _| ui.end_drag());
         widget.add_controller(source);
         #[cfg(debug_assertions)]
         dev::register_source(&widget.as_ref().widget_name(), &payload);
+    }
+
+    /// After a drag: the drop zones hidden, and no row dimmed or marked as
+    /// a place to drop, wherever they are now (the lists may have been drawn
+    /// again while dragging).
+    pub(super) fn end_drag(&self) {
+        self.show_drop_zones(false);
+        clear_drag_marks(self.window.upcast_ref());
     }
 
     /// Shows or hides the empty groups that only take drops.
@@ -506,14 +516,12 @@ impl Ui {
             }
         });
         let (ui, spot2) = (self.clone(), spot.clone());
-        target.connect_drop(move |target, value, _, y| {
-            if let Some(widget) = target.widget() {
-                widget.remove_css_class("drop-over");
-            }
+        target.connect_drop(move |_, value, _, y| {
+            let below = y > f64::from(widget_ref.height()) / 2.0;
+            ui.end_drag();
             let Ok(payload) = value.get::<String>() else {
                 return false;
             };
-            let below = y > f64::from(widget_ref.height()) / 2.0;
             // Drawing again inside the drop would pull the row away from under it.
             let ui = ui.clone();
             let spot = spot2.clone();
@@ -619,6 +627,18 @@ impl Ui {
 }
 
 /// Every descendant whose widget name starts with `prefix`.
+/// The marks of a drag under `root`: the dimmed row and the drop markers.
+pub(super) fn clear_drag_marks(root: &gtk::Widget) {
+    for class in ["dragging", "drop-over"] {
+        root.remove_css_class(class);
+    }
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        clear_drag_marks(&widget);
+        child = widget.next_sibling();
+    }
+}
+
 pub(super) fn collect_named(root: &gtk::Widget, prefix: &str, out: &mut Vec<gtk::Widget>) {
     let mut child = root.first_child();
     while let Some(widget) = child {

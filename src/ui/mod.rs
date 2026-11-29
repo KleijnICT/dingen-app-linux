@@ -28,6 +28,8 @@ mod calendar;
 #[cfg(debug_assertions)]
 mod dev;
 mod find;
+#[cfg(test)]
+mod gtk_checks;
 mod keys;
 mod listpages;
 mod members;
