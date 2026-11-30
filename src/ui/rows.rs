@@ -31,13 +31,22 @@ pub(super) enum Spot {
 }
 
 impl Ui {
-    /// Completes or reopens a task. A completed one lingers in its place
-    /// (`linger::LINGER`), where a second click reopens it; in the Logbook a
-    /// click reopens it and it goes back where it was.
+    /// Completes or reopens a task (spec/entities.md §11). A completed one
+    /// lingers in its place (`linger::LINGER`), where a second click reopens
+    /// it. In the Logbook a click reopens it, it goes back where it was, and
+    /// it lingers in the Logbook as long, shown as open, where a second click
+    /// completes it again.
     pub(super) fn toggle(self: &Rc<Self>, id: &str) {
-        let open = self.account.borrow().task(id).is_some_and(|t| t.is_open());
-        if open {
-            let token = self.lingering.borrow_mut().start(id);
+        let (open, kept) = match self.account.borrow().task(id) {
+            Some(task) => (task.is_open(), (task.status.clone(), task.completed_at.clone())),
+            None => return,
+        };
+        let in_logbook = *self.page.borrow() == Page::Logbook;
+        if open && in_logbook && self.reopened.borrow().contains(id) {
+            // Completed again in the Logbook: it simply stays there.
+            self.reopened.borrow_mut().stop(id);
+        } else if open {
+            let token = self.lingering.borrow_mut().start(id, ());
             let (ui, id2) = (self.clone(), id.to_string());
             glib::timeout_add_local_once(crate::linger::LINGER, move || {
                 if ui.lingering.borrow_mut().expire(&id2, token) {
@@ -46,6 +55,15 @@ impl Ui {
             });
         } else {
             self.lingering.borrow_mut().stop(id);
+            if in_logbook {
+                let token = self.reopened.borrow_mut().start(id, kept);
+                let (ui, id2) = (self.clone(), id.to_string());
+                glib::timeout_add_local_once(crate::linger::LINGER, move || {
+                    if ui.reopened.borrow_mut().expire(&id2, token) {
+                        ui.render();
+                    }
+                });
+            }
         }
         self.write(vec![Op::Act(Action::ToggleTask { task_id: id.into() })]);
     }
@@ -232,7 +250,9 @@ impl Ui {
     ) -> gtk::Box {
         let palette = self.palette();
         let lingering = self.lingering.borrow().contains(&task.id);
-        let done = !task.is_open() || lingering;
+        // Reopened in the Logbook, it stands there as open for a while.
+        let reopened = self.reopened.borrow().contains(&task.id);
+        let done = (!task.is_open() || lingering) && !reopened;
         let row = row_box(10);
         row.add_css_class("task-row");
         row.set_widget_name(&format!("row:{}", task.id));

@@ -145,7 +145,7 @@ dependencies = [
 [[package]]
 name = "dingen-core"
 version = "0.1.0"
-source = "git+https://github.com/KleijnICT/dingen-app-tui?branch=develop#cadfe95fc2ce863f9c64316f406931015e197b06"
+source = "git+https://github.com/KleijnICT/dingen-app-tui?branch=develop#63937a2daf2ea505a5cfa743c7df69c81382d7bd"
 dependencies = [
  "getrandom 0.2.17",
  "rusqlite",

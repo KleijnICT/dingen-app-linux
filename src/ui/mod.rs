@@ -122,6 +122,9 @@ struct Ui {
     rows: RefCell<Vec<String>>,
     /// Just completed tasks that stay in their place for a moment.
     lingering: RefCell<crate::linger::Linger>,
+    /// Tasks reopened in the Logbook, with the status and completion time
+    /// they stand there with while they linger.
+    reopened: RefCell<crate::linger::Linger<(String, Option<String>)>>,
     /// The open task was just made here: Enter in its title makes the next one.
     capture: RefCell<Option<Place>>,
     /// Something just made that the worker has not sent back yet.
@@ -391,12 +394,16 @@ impl Ui {
         let today = today();
         *self.drawn_on.borrow_mut() = today.clone();
         let mut account = self.account.borrow().clone();
-        // Just completed tasks keep their place for a moment.
-        for id in self.lingering.borrow().ids() {
-            if let Some(task) = account.tasks.iter_mut().find(|t| &t.id == id) {
-                task.status = "open".into();
-            }
-        }
+        // Just completed tasks, and tasks just reopened in the Logbook, keep
+        // their place for a moment.
+        let logbook = *self.page.borrow() == Page::Logbook;
+        let reopened = self.reopened.borrow();
+        crate::linger::hold_in_place(
+            &mut account,
+            &self.lingering.borrow(),
+            logbook.then_some(&*reopened),
+        );
+        drop(reopened);
         // A page whose project or area is gone falls back to Today.
         let gone = match &*self.page.borrow() {
             Page::Project(id) => account.project(id).is_none_or(|p| p.deleted),
@@ -869,6 +876,7 @@ pub fn build(app: &adw::Application, show: bool) {
         anchor: RefCell::new(None),
         rows: RefCell::new(vec![]),
         lingering: RefCell::new(crate::linger::Linger::default()),
+        reopened: RefCell::new(crate::linger::Linger::default()),
         capture: RefCell::new(None),
         pending: RefCell::new(None),
         focus_next: RefCell::new(None),

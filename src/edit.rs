@@ -861,6 +861,30 @@ mod tests {
     }
 
     #[test]
+    fn checking_an_instance_off_again_makes_no_second_next_one() {
+        let mut replica = seeded();
+        let rule = json!({ "unit": "week", "every": 1, "start": TODAY });
+        let account = apply(
+            &mut replica,
+            &[Op::Act(Action::SetRepeat {
+                task_id: id(11),
+                rule,
+            })],
+        );
+        let template = account.task(&id(11)).unwrap().template_id.clone();
+        // Checked off, taken back while it lingers, checked off again.
+        apply(&mut replica, &toggle(&id(11)));
+        apply(&mut replica, &toggle(&id(11)));
+        let account = apply(&mut replica, &toggle(&id(11)));
+        let open = account
+            .tasks
+            .iter()
+            .filter(|t| !t.deleted && t.is_open() && t.template_id == template)
+            .count();
+        assert_eq!(open, 1, "one next instance (spec/entities.md §9)");
+    }
+
+    #[test]
     fn tags_are_found_or_made() {
         let mut replica = seeded();
         let account = replica.account().unwrap();
