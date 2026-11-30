@@ -22,7 +22,9 @@
 //! - `wait:500` waits that many milliseconds more
 //! - `shot:name` saves a screenshot of the DINGENTEST monitor in `DINGEN_SHOTS`
 //!   (only when every window on it is this app's)
-//! - `sheetshot:name` saves the open sheet (popover) as GTK draws it
+//! - `sheetshot:name` saves the open sheet (popover) as GTK draws it;
+//!   `windowshot:name` the whole window (also on a Broadway display);
+//!   `resize:1280x800` sets the window's size first
 //! - `a11y:where` lists every control in the open windows without a name for
 //!   screen readers, and fails when there is one
 //! - `close` closes the window (as the window manager would); `quit` quits
@@ -355,6 +357,32 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             std::process::Command::new("grim")
                 .args(["-o", "DINGENTEST", &file])
                 .status()
+                .map_err(|e| e.to_string())?;
+        }
+        "resize" => {
+            // `resize:1280x800`: the window's size, for screenshots of one size.
+            let (w, h) = rest.split_once('x').ok_or("resize:<width>x<height>")?;
+            let (w, h): (i32, i32) = (
+                w.parse().map_err(|_| "a width")?,
+                h.parse().map_err(|_| "a height")?,
+            );
+            window.unmaximize();
+            window.set_default_size(w, h);
+            window.set_size_request(w, h);
+        }
+        "windowshot" => {
+            // The whole window drawn by GTK itself into a PNG, without the
+            // compositor: also on a display nobody sees (Broadway).
+            let (w, h) = (window.width() as f64, window.height() as f64);
+            let paintable = gtk::WidgetPaintable::new(Some(window));
+            let snapshot = gtk::Snapshot::new();
+            paintable.snapshot(&snapshot, w, h);
+            let node = snapshot.to_node().ok_or("an empty window")?;
+            let renderer = window.renderer().ok_or("no renderer")?;
+            let texture = renderer.render_texture(node, None);
+            let dir = std::env::var("DINGEN_SHOTS").unwrap_or_else(|_| ".".into());
+            texture
+                .save_to_png(format!("{dir}/{rest}.png"))
                 .map_err(|e| e.to_string())?;
         }
         "sheetshot" => {

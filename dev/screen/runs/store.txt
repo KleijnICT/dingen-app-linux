@@ -1,0 +1,20 @@
+// Screenshots for the store (dev/screenshots.sh): TAG is light or dark.
+resize:1280x800
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+windowshot:signin-TAG
+click:#demo:sam@example.com
+wait:5000
+click:#nav:today
+wait:2000
+windowshot:today-TAG
+click:Crumb & Co. website
+wait:1500
+key:window=Down
+wait:300
+key:window=Return
+wait:1500
+windowshot:project-TAG
+quit

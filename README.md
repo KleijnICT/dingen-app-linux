@@ -230,6 +230,10 @@ Every control carries a name for screen readers (`src/ui/a11y.rs`).
 with GTK on a Broadway display of its own (CI runs it too); the `a11y:` step
 (`dev/screen/runs/a11y.txt`) checks the others in a screen round.
 
+`dev/screenshots.sh` makes the store screenshots (`store/`) without the
+desktop: the debug build in a namespace without network, on a Broadway
+display of its own, signed in to a demo server it starts itself.
+
 ## Icons
 
 The list icons are Dingen's own; the area icons are from
