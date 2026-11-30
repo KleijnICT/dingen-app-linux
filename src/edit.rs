@@ -56,6 +56,25 @@ pub fn change_task(id: &str, fields: Value) -> Op {
 }
 
 /// The writes of one operation.
+/// Writes operations to the replica one after the other, each on the account
+/// as the ones before it left it: deleting every open instance of a repeating
+/// task in one go sees the earlier ones closed, so the last one makes the
+/// next instance (spec/entities.md §9).
+pub fn write_all(
+    replica: &mut dingen_core::replica::Replica,
+    ops: &[Op],
+    today: &str,
+    now: &str,
+    new_id: &mut dyn FnMut() -> String,
+) -> Result<(), String> {
+    for op in ops {
+        let account = replica.account().map_err(|e| format!("{e:?}"))?;
+        let writes = writes(&account, today, now, op, new_id);
+        replica.write(&writes).map_err(|e| format!("{e:?}"))?;
+    }
+    Ok(())
+}
+
 pub fn writes(
     account: &Account,
     today: &str,
@@ -622,16 +641,7 @@ mod tests {
     /// Applies operations one after the other to a replica in memory, as the
     /// worker does, and returns the account after them.
     fn apply(replica: &mut Replica, ops: &[Op]) -> Account {
-        let mut n = 0;
-        for op in ops {
-            let account = replica.account().unwrap();
-            let mut new_id = || {
-                n += 1;
-                dingen_core::ids::ulid()
-            };
-            let writes = writes(&account, TODAY, NOW, op, &mut new_id);
-            replica.write(&writes).unwrap();
-        }
+        write_all(replica, ops, TODAY, NOW, &mut dingen_core::ids::ulid).unwrap();
         replica.account().unwrap()
     }
 
@@ -858,6 +868,60 @@ mod tests {
         assert!(!views::task_lists(&account, TODAY).logbook.contains(&id(11)));
         // Nothing else changes: the next instance stays (conformance set).
         assert!(account.task(&next[0]).is_some_and(|t| t.is_open()));
+    }
+
+    /// Two open instances of one repeating task: checked off, then reopened
+    /// (the next one its completion made stays open).
+    fn two_open_instances(replica: &mut Replica) -> (Option<String>, Vec<String>) {
+        let rule = json!({ "unit": "week", "every": 1, "start": TODAY });
+        let account = apply(
+            replica,
+            &[Op::Act(Action::SetRepeat {
+                task_id: id(11),
+                rule,
+            })],
+        );
+        let template = account.task(&id(11)).unwrap().template_id.clone();
+        apply(replica, &toggle(&id(11)));
+        let account = apply(replica, &toggle(&id(11)));
+        let open = open_instances(&account, &template);
+        assert_eq!(open.len(), 2);
+        (template, open)
+    }
+
+    fn open_instances(account: &Account, template: &Option<String>) -> Vec<String> {
+        account
+            .tasks
+            .iter()
+            .filter(|t| !t.deleted && t.is_open() && t.template_id == *template)
+            .map(|t| t.id.clone())
+            .collect()
+    }
+
+    #[test]
+    fn deleting_every_open_instance_at_once_makes_the_next_one() {
+        // The selection's Delete: one write with an op per task, in order.
+        let mut replica = seeded();
+        let (template, open) = two_open_instances(&mut replica);
+        let ops: Vec<Op> = open
+            .iter()
+            .map(|t| Op::Act(Action::DeleteTask { task_id: t.clone() }))
+            .collect();
+        let account = apply(&mut replica, &ops);
+        let now_open = open_instances(&account, &template);
+        assert_eq!(now_open.len(), 1, "one next instance");
+        assert!(!open.contains(&now_open[0]));
+    }
+
+    #[test]
+    fn completing_every_open_instance_at_once_makes_the_next_one() {
+        let mut replica = seeded();
+        let (template, open) = two_open_instances(&mut replica);
+        let ops: Vec<Op> = open.iter().flat_map(|t| toggle(t)).collect();
+        let account = apply(&mut replica, &ops);
+        let now_open = open_instances(&account, &template);
+        assert_eq!(now_open.len(), 1, "one next instance");
+        assert!(!open.contains(&now_open[0]));
     }
 
     #[test]

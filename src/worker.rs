@@ -389,12 +389,8 @@ impl Worker {
             return;
         };
         let now = dates::instant_from_ms(hlc::wall_now());
-        for op in &ops {
-            let Ok(account) = replica.account() else { break };
-            let writes = edit::writes(&account, &today, &now, op, &mut ids::ulid);
-            if let Err(error) = replica.write(&writes) {
-                eprintln!("writing failed: {error:?}");
-            }
+        if let Err(error) = edit::write_all(replica, &ops, &today, &now, &mut ids::ulid) {
+            eprintln!("writing failed: {error}");
         }
         self.show_account();
         self.sync_due = Some(Instant::now() + SYNC_AFTER_EDIT);
