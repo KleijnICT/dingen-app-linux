@@ -1,0 +1,23 @@
+pkgbase = dingen-bin
+	pkgdesc = A calm GTD task manager for your own Dingen server (GTK4 client)
+	pkgver = 1.0.0beta.5
+	pkgrel = 1
+	url = https://dingen.app
+	arch = x86_64
+	license = GPL-3.0-only
+	depends = gtk4
+	depends = libadwaita
+	depends = glib2
+	depends = pango
+	depends = cairo
+	depends = libgcc
+	depends = glibc
+	depends = libsecret
+	provides = dingen
+	conflicts = dingen
+	options = !strip
+	options = !debug
+	source = https://github.com/KleijnICT/dingen-app-linux/releases/download/v1.0.0-beta.5/dingen-1.0.0-beta.5-x86_64-linux.tar.gz
+	sha256sums = set-by-update.sh-after-the-release
+
+pkgname = dingen-bin
