@@ -1,11 +1,12 @@
-//! Signing in, like Bitwarden: email and password for Dingen's own server,
-//! and a quiet "Self-hosted" switch that reveals a field for another address.
-//! The choice and the address are remembered.
+//! Signing in, like Bitwarden: the server first, then email and password.
+//! Dingen needs a server someone runs, so "Self-hosted" with its address
+//! field is the first choice and the default; Dingen's own server, which is
+//! by invitation, is the second. The choice and the address are remembered.
 
 use super::*;
 use dingen_core::api::normalize_server;
 
-/// The server people sign in to unless they host their own.
+/// Dingen's own server (by invitation): the second choice.
 pub(super) const DEFAULT_SERVER: &str = "https://doe.dingen.app";
 
 /// The server to sign in to: the default one, or the address typed for a
@@ -40,8 +41,18 @@ pub(super) enum Mode {
 /// How the sign-in screen hands a command to the worker.
 type SendCommand = Rc<dyn Fn(Command)>;
 
+/// Where to read how to run a server.
+pub(super) const SERVER_DOCS: &str = "https://dingen.app/docs/";
+
+/// The choice a first start shows: self-hosted, unless the remembered
+/// choice says otherwise.
+pub(super) fn self_hosted_at_start(remembered: Option<bool>) -> bool {
+    remembered.unwrap_or(true)
+}
+
 pub(super) struct SignIn {
     pub(super) stack: gtk::Stack,
+    /// The first of the two choices; the other is Dingen's own server.
     pub(super) self_hosted: gtk::CheckButton,
     pub(super) server_revealer: gtk::Revealer,
     pub(super) server: gtk::Entry,
@@ -449,10 +460,26 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     notice.set_visible(false);
     let submit = primary(tr("Sign in"));
     submit.set_widget_name("submit");
+    // The server: self-hosted (the default) or Dingen's own, by invitation.
     let self_hosted = gtk::CheckButton::with_label(tr("Self-hosted"));
     self_hosted.add_css_class("quiet-check");
     self_hosted.set_halign(gtk::Align::Start);
-    self_hosted.set_active(prefs::get_bool("selfHosted"));
+    self_hosted.set_widget_name("choice:self-hosted");
+    let own_server = gtk::CheckButton::with_label(tr("Dingen's own server, by invitation"));
+    own_server.add_css_class("quiet-check");
+    own_server.set_halign(gtk::Align::Start);
+    own_server.set_widget_name("choice:own-server");
+    own_server.set_group(Some(&self_hosted));
+    let hosted = self_hosted_at_start(prefs::get("selfHosted").and_then(|v| v.as_bool()));
+    self_hosted.set_active(hosted);
+    own_server.set_active(!hosted);
+    let choice = column(2);
+    choice.append(&self_hosted);
+    choice.append(&own_server);
+    let needs_server = intro_label(tr("Dingen needs a server that you, or someone you know, run."));
+    needs_server.add_css_class("settings-hint");
+    let how = link(tr("How to run a server"), "link:server-docs");
+    how.connect_clicked(|button| open_uri(button, SERVER_DOCS));
     if let Some(saved) = prefs::get_str("server") {
         server.set_text(&saved);
     }
@@ -460,7 +487,12 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
         .transition_type(gtk::RevealerTransitionType::SlideDown)
         .transition_duration(150)
         .reveal_child(self_hosted.is_active())
-        .child(&field(tr("Server address"), server.upcast_ref()))
+        .child(&{
+            let part = field(tr("Server address"), server.upcast_ref());
+            part.append(&needs_server);
+            part.append(&how);
+            part
+        })
         .build();
     let password_field = field(tr("Password"), password.upcast_ref());
     let invite_revealer = gtk::Revealer::builder()
@@ -468,6 +500,7 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
         .transition_duration(150)
         .child(&field(tr("Invitation link"), invite.upcast_ref()))
         .build();
+    password_form.append(&choice);
     password_form.append(&server_revealer);
     password_form.append(&field(tr("Email address"), email.upcast_ref()));
     password_form.append(&password_field);
@@ -484,7 +517,6 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     password_form.append(&forgot_link);
     password_form.append(&register_link);
     password_form.append(&back_link);
-    password_form.append(&self_hosted);
     let demo_box = column(8);
     demo_box.add_css_class("demo-accounts");
     demo_box.set_visible(false);
@@ -578,6 +610,13 @@ mod tests {
             Some("http://localhost:8183")
         );
         assert_eq!(sign_in_server(true, "  "), None);
+    }
+
+    #[test]
+    fn self_hosted_is_the_first_choice_unless_remembered() {
+        assert!(self_hosted_at_start(None));
+        assert!(self_hosted_at_start(Some(true)));
+        assert!(!self_hosted_at_start(Some(false)));
     }
 
     #[test]

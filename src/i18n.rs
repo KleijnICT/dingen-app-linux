@@ -27,6 +27,9 @@ const NL: &[(&str, &str)] = &[
     ("Sign in to continue.", "Log in om verder te gaan."),
     ("Email address", "E-mailadres"),
     ("Self-hosted", "Zelf gehost"),
+    ("Dingen's own server, by invitation", "De server van Dingen, op uitnodiging"),
+    ("Dingen needs a server that you, or someone you know, run.", "Dingen heeft een server nodig die jij, of iemand die je kent, draait."),
+    ("How to run a server", "Zo draai je een server"),
     ("Server address", "Serveradres"),
     (
         "Enter the code from your authenticator app, or a recovery code",
