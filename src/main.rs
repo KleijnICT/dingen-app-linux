@@ -36,6 +36,11 @@ fn app_id() -> String {
 }
 
 fn main() -> glib::ExitCode {
+    // `dingen --version` answers without starting the app.
+    if std::env::args().nth(1).as_deref() == Some("--version") {
+        println!("Dingen {}", env!("CARGO_PKG_VERSION"));
+        return glib::ExitCode::SUCCESS;
+    }
     let app = adw::Application::builder()
         .application_id(app_id())
         .flags(gio::ApplicationFlags::HANDLES_OPEN)

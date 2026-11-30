@@ -9,10 +9,10 @@ Mapped from these sources (read-only):
 
 | Source                                                     | At                       |
 | ---------------------------------------------------------- | ------------------------ |
-| `dingen-app` (web app, server, `spec/`, DESIGN, ROADMAP)   | `d456eb2` (beta.2 + spec) |
+| `dingen-app` (web app, server, `spec/`, DESIGN, ROADMAP)   | `d456eb2` (beta.2 + spec); `7f66683` (beta.3: A2.2, A3.3) |
 | `dingen-app-docs` (plans 00–33)                            | working tree             |
 | `dingen-app-tui/crates/dingen-core` (shared Rust core)     | `develop`                |
-| `dingen-app-linux`                                         | `1.0.0-beta.2`           |
+| `dingen-app-linux`                                         | `1.0.0-beta.3`           |
 | `dingen-app-android`                                       | `develop` (1.0.0-beta.2) |
 
 Web files are relative to `apps/web/src/`, server files to `apps/server/src/`.

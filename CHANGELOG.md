@@ -1,0 +1,31 @@
+# Changelog
+
+The version of Dingen for Linux follows the Dingen app it matches.
+
+## 1.0.0-beta.3
+
+The first release of Dingen for Linux, with the fixes of Dingen
+1.0.0-beta.3. A pre-release, for x86_64 Linux with GTK 4.12 and libadwaita
+1.5 or newer (see the README for installing it). It works with any Dingen
+server that speaks sync protocol 4 (Dingen 1.0.0-beta.1 and later).
+
+- A task you check off stays in its list for 4 seconds (it was 1.2), in
+  Inbox, Today, Upcoming, Anytime, Someday, projects and areas. Click its
+  box again within that time and it is open again, in the same place. Every
+  task gets its own 4 seconds.
+- In the Logbook a completed or canceled task reopens with its box and goes
+  back to its list or project; it stays where it stood in the Logbook for
+  those 4 seconds, and a second click completes it again.
+- Repeating tasks: checking off an instance, undoing that and checking it
+  off again no longer makes a second next instance (conformance set
+  version 3).
+- Review in the sidebar shows how many areas and projects are due for
+  review, like the counts of Inbox and Today; nothing when none is due.
+- Every control has a name for screen readers.
+- After a drag that ends without a drop, nothing stays dimmed.
+- `dingen --version` prints the version.
+
+## 1.0.0-beta.2
+
+Not released as a download. Everything of the Dingen web app 1.0.0-beta.2
+that applies to a desktop client (`PARITY.md`, Linux column).

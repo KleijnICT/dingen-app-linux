@@ -1,0 +1,27 @@
+#!/bin/sh
+# Installs Dingen from a release archive for this user: the program in
+# ~/.local/bin and an entry in the app launcher. Run it from the unpacked
+# archive (it is install.sh there); run a newer archive's to update.
+# ./install.sh --remove takes it away; your data stays.
+set -eu
+here="$(cd "$(dirname "$0")" && pwd)"
+bin="${XDG_BIN_HOME:-$HOME/.local/bin}"
+share="${XDG_DATA_HOME:-$HOME/.local/share}"
+id=io.github.kleijnict.Dingen
+
+if [ "${1:-}" = "--remove" ]; then
+  rm -f "$bin/dingen" "$share/applications/$id.desktop" "$share/icons/hicolor/512x512/apps/$id.png"
+  echo "Dingen is removed. Your data in $share/dingen is kept."
+  exit 0
+fi
+
+install -Dm755 "$here/dingen" "$bin/dingen"
+install -Dm644 "$here/$id.desktop" "$share/applications/$id.desktop"
+install -Dm644 "$here/$id.png" "$share/icons/hicolor/512x512/apps/$id.png"
+# dingen://task/<id> links open the task in the app.
+update-desktop-database "$share/applications" 2>/dev/null || true
+case ":$PATH:" in
+  *":$bin:"*) ;;
+  *) echo "Note: $bin is not on your PATH; the app launcher finds Dingen anyway." ;;
+esac
+echo "$("$bin/dingen" --version) is installed. Start it from the app launcher, or run: dingen"

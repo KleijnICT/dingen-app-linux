@@ -4,8 +4,8 @@ A native Linux client for [Dingen](https://github.com/KleijnICT/dingen-app), a
 self-hosted GTD task manager. It works with any Dingen server through the
 sync protocol and keeps a local replica, so it works offline.
 
-Status: version 1.0.0-beta.2. It does everything of the web app
-1.0.0-beta.2 that applies to a desktop client (`PARITY.md`, Linux column):
+Status: version 1.0.0-beta.3 (`CHANGELOG.md`). It does everything of the
+web app 1.0.0-beta.3 that applies to a desktop client (`PARITY.md`, Linux column):
 signing in (with two-step verification, registration, invitations, demo
 accounts), offline work with a local replica, every list and view, writing
 tasks with every field, projects, areas, headings and tags, Review,
@@ -34,6 +34,29 @@ logic of the set (views, actions, repeats, review, Today, the tag tree,
 search, durations, reminders) comes from the core; the app adds none of its
 own.
 
+## Installing
+
+Each release on the
+[releases page](https://github.com/KleijnICT/dingen-app-linux/releases) has
+an archive for x86_64 Linux with GTK 4.12 and libadwaita 1.5 or newer (Arch
+and Omarchy, Fedora 40, Ubuntu 24.04, Debian 13 and later), and its SHA-256.
+You also need `secret-tool` to keep the session in the system keyring (on
+Arch and Omarchy: `sudo pacman -S --needed gtk4 libadwaita libsecret`; on
+Debian and Ubuntu: `sudo apt install libgtk-4-1 libadwaita-1-0
+libsecret-tools`).
+
+```sh
+v=1.0.0-beta.3
+gh release download v$v -R KleijnICT/dingen-app-linux   # or download both files from the page
+sha256sum -c dingen-$v-x86_64-linux.tar.gz.sha256
+tar xzf dingen-$v-x86_64-linux.tar.gz
+dingen-$v-x86_64-linux/install.sh   # into ~/.local, with a launcher entry
+```
+
+To update, do the same with the newer archive; `install.sh --remove` takes
+Dingen away again (your data stays). On other processors (such as Apple
+Silicon under Asahi), build it yourself.
+
 ## Building
 
 You need Rust, GTK 4.12 or newer and libadwaita 1.5 or newer (on Arch and
@@ -46,6 +69,12 @@ cargo run                 # build and start
 cargo test                # the tests
 scripts/install.sh        # install for this user, with a launcher entry
 ```
+
+Every push to `main` is a release (`.github/workflows/release.yml`): the
+version comes from `Cargo.toml`, `CHANGELOG.md` must have an entry for it,
+and the run fails when that version was already released. It tests, builds,
+packs the archive with `scripts/package.sh`, tags `v<version>` and publishes
+it (a pre-release when the version has a `-`).
 
 ## Look and theme
 
@@ -202,7 +231,7 @@ The list icons are Dingen's own; the area icons are from
 
 ## Scope of version 1
 
-Parity with the web app 1.0.0-beta.2 where it applies to a desktop client;
+Parity with the web app 1.0.0-beta.3 where it applies to a desktop client;
 `PARITY.md` lists every feature and its state on Linux.
 
 In: sign-in (two-step verification, registration, invitations, forgotten

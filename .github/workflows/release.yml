@@ -1,0 +1,81 @@
+name: Release
+
+# Every push to main is a release. The version comes from Cargo.toml; the run
+# fails if that version was already released or has no CHANGELOG.md entry, so
+# bump both on develop first. A version with "-" becomes a pre-release.
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::v$version is already released. Bump the version in Cargo.toml and add it to CHANGELOG.md on develop."
+            exit 1
+          fi
+          grep -q "^## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $version."; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    runs-on: ubuntu-24.04
+    needs: version
+    steps:
+      - uses: actions/checkout@v4
+      - name: GTK and libadwaita
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libgtk-4-bin libadwaita-1-dev
+      - name: Format
+        run: cargo fmt --check
+      - name: Lint
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
+      - name: Tests that need GTK (on a Broadway display)
+        run: dev/gtk-test.sh
+      - name: Build
+        run: cargo build --release --locked
+      - name: Pack
+        run: |
+          scripts/package.sh
+          test "$(target/release/dingen --version)" = "Dingen ${{ needs.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*.tar.gz*
+
+  release:
+    runs-on: ubuntu-24.04
+    needs: [version, build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          # Release notes: the CHANGELOG section for this version.
+          awk -v v="## $VERSION" '$0 ~ "^## " { if (found) exit; if (index($0, v) == 1) { found = 1; next } } found' CHANGELOG.md > notes.md
+          flags=""
+          case "$VERSION" in *-*) flags="--prerelease" ;; esac
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Dingen for Linux $VERSION" \
+            --notes-file notes.md $flags dist/*.tar.gz dist/*.tar.gz.sha256
