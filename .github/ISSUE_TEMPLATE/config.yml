@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Running a Dingen server
+    url: https://dingen.app/docs/
+    about: Docker, Home Assistant and everything about the server.
+  - name: Report a security problem privately
+    url: https://github.com/KleijnICT/dingen-app-linux/security/advisories/new
+    about: Not in a public issue, please.

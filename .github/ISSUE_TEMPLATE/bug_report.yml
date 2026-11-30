@@ -1,0 +1,60 @@
+name: Bug report
+description: Something in Dingen for Linux does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Please do not put passwords, tokens or private task data in
+        this report. A security problem goes through a private advisory
+        instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it again
+      placeholder: |
+        1. Open Today
+        2. Check off a task
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: The output of `dingen --version`, or the version in the sidebar's foot.
+      placeholder: Dingen 1.0.0-beta.5
+    validations:
+      required: true
+  - type: input
+    id: server
+    attributes:
+      label: Server version
+      description: The version of the Dingen server you sign in to, if you know it.
+  - type: input
+    id: system
+    attributes:
+      label: Distribution and desktop
+      placeholder: Arch Linux, Hyprland (Omarchy); Ubuntu 24.04, GNOME
+    validations:
+      required: true
+  - type: dropdown
+    id: installed
+    attributes:
+      label: Installed from
+      options:
+        - Release archive (install.sh)
+        - AUR (dingen-bin)
+        - Built from source
+        - Other
+  - type: textarea
+    id: log
+    attributes:
+      label: Output in the terminal
+      description: Start `dingen` from a terminal and paste what it prints around the problem.
+      render: text

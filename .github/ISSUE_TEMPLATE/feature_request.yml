@@ -1,0 +1,25 @@
+name: Feature request
+description: An idea for Dingen for Linux.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dingen for Linux follows the Dingen web app. An idea for Dingen as a
+        whole (on every device) fits better in
+        [dingen-app](https://github.com/KleijnICT/dingen-app/issues).
+  - type: textarea
+    id: need
+    attributes:
+      label: What you would like to do
+      description: The situation and what is hard about it now.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+  - type: textarea
+    id: other
+    attributes:
+      label: What you do now instead
