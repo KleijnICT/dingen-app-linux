@@ -1,8 +1,20 @@
 # Dingen for Linux
 
-A native Linux client for [Dingen](https://github.com/KleijnICT/dingen-app), a
-self-hosted GTD task manager. It works with any Dingen server through the
-sync protocol and keeps a local replica, so it works offline.
+A native Linux app for [Dingen](https://dingen.app), a calm GTD task
+manager: Inbox, Today, Upcoming, projects, areas, tags and a weekly review,
+in GTK4 and libadwaita. It keeps a local copy of your tasks, so it works
+offline, and syncs when it can.
+
+> **You need a Dingen server.** This app is a client: your tasks live on a
+> Dingen server (version 1.0.0-beta.1 or newer) that you, or someone you
+> know, run. Run one with
+> [Docker](https://dingen.app/docs/docker/) or as a
+> [Home Assistant app](https://dingen.app/docs/home-assistant/), then sign
+> in here with its address. There is no public hosted service yet; Dingen's
+> own server is by invitation only.
+
+Install it from the [releases page](#installing) (x86_64), from the AUR as
+`dingen-bin` once it is published there, or [build it](#building).
 
 Status: version 1.0.0-beta.4 (`CHANGELOG.md`). It does everything of the
 web app 1.0.0-beta.4 that applies to a desktop client (`PARITY.md`, Linux column):
@@ -26,7 +38,15 @@ Rust with GTK4 and libadwaita.
 
 The core (storage, sync and logic) is the `dingen-core` crate from
 [dingen-app-tui](https://github.com/KleijnICT/dingen-app-tui), used as a git
-dependency. Core changes go there, not here.
+dependency pinned to a tag (`core-v<version>`), so every build of a version
+uses the same core. Core changes go there, not here. To move to a newer core:
+
+1. In `dingen-app-tui`, on the commit to use (tests and conformance green):
+   `git tag -a core-v1.0.0-beta.5 -m "…" && git push origin core-v1.0.0-beta.5`
+   (the name says which Dingen version's rules it holds; add `.1`, `.2` for
+   later fixes of the same one).
+2. Here: set that tag in `Cargo.toml` (`tag = "core-v…"`), run
+   `cargo update -p dingen-core`, then the tests, and commit both files.
 
 The core passes **version 4** of the conformance test set (sync protocol 4):
 all 647 cases in 17 suites. Its tests run in that repository. The shared
@@ -94,9 +114,11 @@ windows; on other desktops the usual window buttons are shown.
 
 ## Signing in
 
-Like Bitwarden: email address and password sign in to Dingen's own server,
-`https://doe.dingen.app`. Tick "Self-hosted" to give the address of another
-Dingen server; the app remembers the choice and the address.
+Like Bitwarden: first the server, then email address and password.
+"Self-hosted" is the first choice: give the address of the Dingen server you
+use (the screen links to [how to run one](https://dingen.app/docs/)). The
+second, "Dingen's own server, by invitation", is `https://doe.dingen.app`.
+The app remembers the choice and the address.
 
 ## Keys
 
