@@ -28,8 +28,8 @@ The core (storage, sync and logic) is the `dingen-core` crate from
 [dingen-app-tui](https://github.com/KleijnICT/dingen-app-tui), used as a git
 dependency. Core changes go there, not here.
 
-The core passes **version 2** of the conformance test set (sync protocol 4):
-all 616 cases in 17 suites. Its tests run in that repository. The shared
+The core passes **version 3** of the conformance test set (sync protocol 4):
+all 620 cases in 17 suites. Its tests run in that repository. The shared
 logic of the set (views, actions, repeats, review, Today, the tag tree,
 search, durations, reminders) comes from the core; the app adds none of its
 own.
