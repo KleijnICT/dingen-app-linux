@@ -30,22 +30,22 @@ pub(super) enum Spot {
     },
 }
 
-/// How long a completed task stays in its place.
-const LINGER: std::time::Duration = std::time::Duration::from_millis(1200);
-
 impl Ui {
-    /// Completes or reopens a task; a completed one lingers a moment.
+    /// Completes or reopens a task. A completed one lingers in its place
+    /// (`linger::LINGER`), where a second click reopens it; in the Logbook a
+    /// click reopens it and it goes back where it was.
     pub(super) fn toggle(self: &Rc<Self>, id: &str) {
         let open = self.account.borrow().task(id).is_some_and(|t| t.is_open());
         if open {
-            self.lingering.borrow_mut().insert(id.to_string());
+            let token = self.lingering.borrow_mut().start(id);
             let (ui, id2) = (self.clone(), id.to_string());
-            glib::timeout_add_local_once(LINGER, move || {
-                ui.lingering.borrow_mut().remove(&id2);
-                ui.render();
+            glib::timeout_add_local_once(crate::linger::LINGER, move || {
+                if ui.lingering.borrow_mut().expire(&id2, token) {
+                    ui.render();
+                }
             });
         } else {
-            self.lingering.borrow_mut().remove(id);
+            self.lingering.borrow_mut().stop(id);
         }
         self.write(vec![Op::Act(Action::ToggleTask { task_id: id.into() })]);
     }

@@ -7,6 +7,7 @@ mod edit;
 mod i18n;
 mod icons;
 mod layout;
+mod linger;
 mod linkify;
 mod lists;
 mod prefs;

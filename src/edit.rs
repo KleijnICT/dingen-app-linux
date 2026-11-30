@@ -808,6 +808,58 @@ mod tests {
         );
     }
 
+    fn toggle(task: &str) -> Vec<Op> {
+        vec![Op::Act(Action::ToggleTask { task_id: task.into() })]
+    }
+
+    #[test]
+    fn a_task_reopened_from_the_logbook_goes_back_in_place() {
+        let mut replica = seeded();
+        let account = apply(&mut replica, &toggle(&id(10)));
+        assert!(views::task_lists(&account, TODAY).logbook.contains(&id(10)));
+        // Its checkbox in the Logbook reopens it.
+        let account = apply(&mut replica, &toggle(&id(10)));
+        let task = account.task(&id(10)).unwrap();
+        assert!(task.is_open());
+        assert_eq!(task.project_id.as_deref(), Some(id(2).as_str()));
+        assert_eq!(task.when, When::Anytime);
+        assert_eq!(order_in_project(&account, &id(2)), ["one", "two", "three"]);
+        assert!(!views::task_lists(&account, TODAY).logbook.contains(&id(10)));
+    }
+
+    #[test]
+    fn a_repeating_instance_reopened_from_the_logbook_goes_back_in_place() {
+        let mut replica = seeded();
+        let rule = json!({ "unit": "week", "every": 1, "start": TODAY });
+        let account = apply(
+            &mut replica,
+            &[Op::Act(Action::SetRepeat {
+                task_id: id(11),
+                rule,
+            })],
+        );
+        let before = account.task(&id(11)).unwrap().clone();
+        assert!(before.template_id.is_some());
+        let account = apply(&mut replica, &toggle(&id(11)));
+        assert!(views::task_lists(&account, TODAY).logbook.contains(&id(11)));
+        let next: Vec<_> = account
+            .tasks
+            .iter()
+            .filter(|t| t.template_id == before.template_id && t.id != id(11) && t.is_open())
+            .map(|t| t.id.clone())
+            .collect();
+        assert_eq!(next.len(), 1, "the next instance");
+        let account = apply(&mut replica, &toggle(&id(11)));
+        let task = account.task(&id(11)).unwrap();
+        assert!(task.is_open());
+        assert_eq!(task.project_id, before.project_id);
+        assert_eq!(task.when, before.when);
+        assert_eq!(task.order, before.order);
+        assert!(!views::task_lists(&account, TODAY).logbook.contains(&id(11)));
+        // Nothing else changes: the next instance stays (conformance set).
+        assert!(account.task(&next[0]).is_some_and(|t| t.is_open()));
+    }
+
     #[test]
     fn tags_are_found_or_made() {
         let mut replica = seeded();

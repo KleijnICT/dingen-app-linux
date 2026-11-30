@@ -121,7 +121,7 @@ struct Ui {
     /// The task rows on screen, top to bottom.
     rows: RefCell<Vec<String>>,
     /// Just completed tasks that stay in their place for a moment.
-    lingering: RefCell<HashSet<String>>,
+    lingering: RefCell<crate::linger::Linger>,
     /// The open task was just made here: Enter in its title makes the next one.
     capture: RefCell<Option<Place>>,
     /// Something just made that the worker has not sent back yet.
@@ -392,7 +392,7 @@ impl Ui {
         *self.drawn_on.borrow_mut() = today.clone();
         let mut account = self.account.borrow().clone();
         // Just completed tasks keep their place for a moment.
-        for id in self.lingering.borrow().iter() {
+        for id in self.lingering.borrow().ids() {
             if let Some(task) = account.tasks.iter_mut().find(|t| &t.id == id) {
                 task.status = "open".into();
             }
@@ -868,7 +868,7 @@ pub fn build(app: &adw::Application, show: bool) {
         selection: RefCell::new(vec![]),
         anchor: RefCell::new(None),
         rows: RefCell::new(vec![]),
-        lingering: RefCell::new(HashSet::new()),
+        lingering: RefCell::new(crate::linger::Linger::default()),
         capture: RefCell::new(None),
         pending: RefCell::new(None),
         focus_next: RefCell::new(None),
