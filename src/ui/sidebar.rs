@@ -21,6 +21,17 @@ fn list_spot(page: &Page) -> Option<Spot> {
     }))
 }
 
+/// The number beside a list in the sidebar (none when 0): the tasks in Inbox
+/// and Today, and the projects and areas due for review.
+pub(super) fn nav_count(page: &Page, lists: &views::TaskLists, review_due: usize) -> usize {
+    match page {
+        Page::Inbox => lists.inbox.len(),
+        Page::Today => lists.today.len(),
+        Page::Review => review_due,
+        _ => 0,
+    }
+}
+
 impl Ui {
     #[allow(clippy::too_many_arguments)]
     fn nav_item(
@@ -80,6 +91,8 @@ impl Ui {
         let rail = self.rail_now();
         self.apply_sidebar_shape();
         let lists = views::task_lists(account, today);
+        // How many projects and areas are due, the number the Review page shows.
+        let due = self.review_queue(account).len();
         let page = self.page.borrow().clone();
         clear(&self.sidebar_list);
         if rail {
@@ -98,19 +111,14 @@ impl Ui {
                     Page::Review,
                     &image,
                     tr("Review"),
-                    0,
+                    nav_count(&Page::Review, &lists, due),
                     "review",
                     page == Page::Review,
                     None,
                     None,
                 ));
             }
-            // Inbox and Today show how many tasks they hold.
-            let count = match list {
-                Page::Inbox => lists.inbox.len(),
-                Page::Today => lists.today.len(),
-                _ => 0,
-            };
+            let count = nav_count(&list, &lists, due);
             let image = icon(name, palette.get(if name == "anytime" { "fg" } else { name }), 18);
             let drop = list_spot(&list);
             let active = page == list;
@@ -485,5 +493,24 @@ impl Ui {
         if let Some(key) = save {
             prefs::set(key, json!(width));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn review_shows_how_many_are_due() {
+        let lists = views::TaskLists {
+            inbox: vec!["a".into(), "b".into()],
+            today: vec!["c".into()],
+            ..Default::default()
+        };
+        assert_eq!(nav_count(&Page::Review, &lists, 3), 3);
+        assert_eq!(nav_count(&Page::Review, &lists, 0), 0);
+        assert_eq!(nav_count(&Page::Inbox, &lists, 3), 2);
+        assert_eq!(nav_count(&Page::Today, &lists, 3), 1);
+        assert_eq!(nav_count(&Page::Logbook, &lists, 3), 0);
     }
 }
