@@ -4,8 +4,8 @@ A native Linux client for [Dingen](https://github.com/KleijnICT/dingen-app), a
 self-hosted GTD task manager. It works with any Dingen server through the
 sync protocol and keeps a local replica, so it works offline.
 
-Status: version 1.0.0-beta.3 (`CHANGELOG.md`). It does everything of the
-web app 1.0.0-beta.3 that applies to a desktop client (`PARITY.md`, Linux column):
+Status: version 1.0.0-beta.4 (`CHANGELOG.md`). It does everything of the
+web app 1.0.0-beta.4 that applies to a desktop client (`PARITY.md`, Linux column):
 signing in (with two-step verification, registration, invitations, demo
 accounts), offline work with a local replica, every list and view, writing
 tasks with every field, projects, areas, headings and tags, Review,
@@ -28,8 +28,8 @@ The core (storage, sync and logic) is the `dingen-core` crate from
 [dingen-app-tui](https://github.com/KleijnICT/dingen-app-tui), used as a git
 dependency. Core changes go there, not here.
 
-The core passes **version 3** of the conformance test set (sync protocol 4):
-all 620 cases in 17 suites. Its tests run in that repository. The shared
+The core passes **version 4** of the conformance test set (sync protocol 4):
+all 647 cases in 17 suites. Its tests run in that repository. The shared
 logic of the set (views, actions, repeats, review, Today, the tag tree,
 search, durations, reminders) comes from the core; the app adds none of its
 own.
@@ -46,7 +46,7 @@ Debian and Ubuntu: `sudo apt install libgtk-4-1 libadwaita-1-0
 libsecret-tools`).
 
 ```sh
-v=1.0.0-beta.3
+v=1.0.0-beta.4
 gh release download v$v -R KleijnICT/dingen-app-linux   # or download both files from the page
 sha256sum -c dingen-$v-x86_64-linux.tar.gz.sha256
 tar xzf dingen-$v-x86_64-linux.tar.gz
@@ -231,7 +231,7 @@ The list icons are Dingen's own; the area icons are from
 
 ## Scope of version 1
 
-Parity with the web app 1.0.0-beta.3 where it applies to a desktop client;
+Parity with the web app 1.0.0-beta.4 where it applies to a desktop client;
 `PARITY.md` lists every feature and its state on Linux.
 
 In: sign-in (two-step verification, registration, invitations, forgotten

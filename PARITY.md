@@ -9,10 +9,10 @@ Mapped from these sources (read-only):
 
 | Source                                                     | At                       |
 | ---------------------------------------------------------- | ------------------------ |
-| `dingen-app` (web app, server, `spec/`, DESIGN, ROADMAP)   | `d456eb2` (beta.2 + spec); `7f66683` (beta.3: A2.2, A3.3) |
+| `dingen-app` (web app, server, `spec/`, DESIGN, ROADMAP)   | `d456eb2` (beta.2 + spec); `7f66683` (beta.3: A2.2, A3.3); `656a322` (beta.4: A3.3) |
 | `dingen-app-docs` (plans 00–33)                            | working tree             |
 | `dingen-app-tui/crates/dingen-core` (shared Rust core)     | `develop`                |
-| `dingen-app-linux`                                         | `1.0.0-beta.3`           |
+| `dingen-app-linux`                                         | `1.0.0-beta.4`           |
 | `dingen-app-android`                                       | `develop` (1.0.0-beta.2) |
 
 Web files are relative to `apps/web/src/`, server files to `apps/server/src/`.
@@ -125,7 +125,7 @@ Reading is done on both clients (step 3). What is still missing for parity:
 | ----- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------- | --------- | ----------------------------- | ------- | --- | --- |
 | A3.1  | Add a task where you are (Inbox from a list; the project, area or heading on its page; with the active tag filter's tag) | `taskActions.ts` `createInboxTask`/`createListTask`, `Toolbar.tsx` | `n` (new task), toolbar `+` | sync | ⚠️ §6.3 says the space, not the order or the filter tag | yes; on Android a FAB | [x] | [x] FAB |
 | A3.2  | Quick capture: Enter in a new task's title saves it and starts the next; Enter on an empty title or Esc ends | `TaskPanel.tsx` (beta.2)                      | `Enter`, `Esc`                                                       | sync      | ❌                             | yes     | [x] | [x] |
-| A3.3  | Complete and reopen (a repeating task makes its next instance); a completed task stays 4 s in its list, where a second click reopens it (since 30 Nov 2026) | `TaskRow.tsx`, `TaskPanel.tsx`                     | click the box                                                        | sync      | ✅ conf `actions` `toggleTask` | yes     | [x] | [x] |
+| A3.3  | Complete and reopen (a repeating task makes its next instance); a completed task stays 4 s in its list, where a second click reopens it (since 30 Nov 2026); reopening an instance takes back its untouched next one (beta.4) | `TaskRow.tsx`, `TaskPanel.tsx`                     | click the box                                                        | sync      | ✅ conf `actions` `toggleTask` | yes     | [x] | [x] |
 | A3.4  | Edit title and notes                                                                                    | `TaskPanel.tsx`                                    | `Enter` in the title closes the panel                                | sync      | ✅ conf `changeTask`            | yes     | [x]       | [x] |
 | A3.5  | Plan When: Inbox, Today, Tomorrow, Next week, Anytime, Someday, a date; with a daypart                  | `WhenPicker.tsx`, `ScheduleField.tsx`, `dayparts.ts` |                                                                    | sync      | conf `actions`, `dayparts`; "Next week" rule ❌ | yes | [x]       | [x] |
 | A3.6  | Set a reminder: days before and a time (only with a date)                                               | `TaskPanel.tsx` (`time` field)                     |                                                                      | sync      | ✅ conf `reminders` (`fields`)  | yes     | [x]       | [x] |

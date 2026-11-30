@@ -197,12 +197,8 @@ impl Ui {
                 ui.close_panel();
             }
             ui.selection.borrow_mut().clear();
-            ui.write(
-                tasks
-                    .iter()
-                    .map(|t| Op::Act(Action::DeleteTask { task_id: t.clone() }))
-                    .collect(),
-            );
+            let task_ids = ui.in_screen_order(&tasks);
+            ui.write(vec![Op::Act(Action::DeleteTasks { task_ids })]);
         }));
         let popover = self.sheet();
         popover.set_parent(row);
@@ -559,6 +555,12 @@ impl Ui {
         }
     }
 
+    /// Tasks in the order of the list on screen, for an action on a
+    /// selection (spec/entities.md §9.3); ones not on screen go last, as given.
+    pub(super) fn in_screen_order(&self, ids: &[String]) -> Vec<String> {
+        screen_order(&self.rows.borrow(), ids)
+    }
+
     /// The tasks a drag carries, top to bottom: the open ones of the selection
     /// (and the dragged one) when it is part of it, else just that one.
     fn dragged(&self, id: &str) -> Vec<String> {
@@ -647,6 +649,14 @@ impl Ui {
 }
 
 /// Every descendant whose widget name starts with `prefix`.
+/// `ids` in the order of `rows` (the list on screen), the others after them
+/// in the order given.
+pub(super) fn screen_order(rows: &[String], ids: &[String]) -> Vec<String> {
+    let mut ordered: Vec<String> = rows.iter().filter(|r| ids.contains(r)).cloned().collect();
+    ordered.extend(ids.iter().filter(|id| !rows.contains(id)).cloned());
+    ordered
+}
+
 /// The marks of a drag under `root`: the dimmed row and the drop markers.
 pub(super) fn clear_drag_marks(root: &gtk::Widget) {
     for class in ["dragging", "drop-over"] {
@@ -667,5 +677,17 @@ pub(super) fn collect_named(root: &gtk::Widget, prefix: &str, out: &mut Vec<gtk:
         }
         collect_named(&widget, prefix, out);
         child = widget.next_sibling();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::screen_order;
+
+    #[test]
+    fn a_selection_is_handled_in_the_order_on_screen() {
+        let rows: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
+        let picked: Vec<String> = ["d", "x", "b"].map(String::from).to_vec();
+        assert_eq!(screen_order(&rows, &picked), ["b", "d", "x"]);
     }
 }

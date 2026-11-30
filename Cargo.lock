@@ -132,7 +132,7 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
 name = "dingen"
-version = "1.0.0-beta.3"
+version = "1.0.0-beta.4"
 dependencies = [
  "async-channel",
  "dingen-core",
@@ -145,7 +145,7 @@ dependencies = [
 [[package]]
 name = "dingen-core"
 version = "0.1.0"
-source = "git+https://github.com/KleijnICT/dingen-app-tui?branch=develop#63937a2daf2ea505a5cfa743c7df69c81382d7bd"
+source = "git+https://github.com/KleijnICT/dingen-app-tui?branch=develop#cda71ba01376b742c3cce01892d5acc461304764"
 dependencies = [
  "getrandom 0.2.17",
  "rusqlite",

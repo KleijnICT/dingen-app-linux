@@ -2,6 +2,22 @@
 
 The version of Dingen for Linux follows the Dingen app it matches.
 
+## 1.0.0-beta.4
+
+Undo for repeating tasks, with the rules of Dingen 1.0.0-beta.4. A
+pre-release for x86_64 Linux. The sync protocol is unchanged (4).
+
+- Reopening an instance of a repeating task (in its list within the 4
+  seconds, or later from the Logbook) takes back the next instance its
+  completion made, as long as nobody changed that one: no title, date, tag,
+  checklist tick or anything else written since. A changed next instance
+  stays, and no third one appears.
+- Deleting a selection that holds every open instance of a repeating task
+  keeps the series going: the tasks are handled one after another in the
+  order of the list, and the last of them makes the next instance.
+- The core passes conformance set version 4 (647 cases), with the new
+  actions for canceling and for selections.
+
 ## 1.0.0-beta.3
 
 The first release of Dingen for Linux, with the fixes of Dingen

@@ -882,11 +882,8 @@ impl Ui {
                 ui.asking_delete.set(false);
                 let ids = std::mem::take(&mut *ui.selection.borrow_mut());
                 ui.close_panel();
-                ui.write(
-                    ids.into_iter()
-                        .map(|task_id| Op::Act(Action::DeleteTask { task_id }))
-                        .collect(),
-                );
+                let task_ids = ui.in_screen_order(&ids);
+                ui.write(vec![Op::Act(Action::DeleteTasks { task_ids })]);
             });
             self.toolbar.append(&delete);
             return;

@@ -866,12 +866,43 @@ mod tests {
         assert_eq!(task.when, before.when);
         assert_eq!(task.order, before.order);
         assert!(!views::task_lists(&account, TODAY).logbook.contains(&id(11)));
-        // Nothing else changes: the next instance stays (conformance set).
-        assert!(account.task(&next[0]).is_some_and(|t| t.is_open()));
+        // The next instance its completion made was untouched: it is taken
+        // back (spec/entities.md §9.2).
+        assert!(account.task(&next[0]).is_some_and(|t| t.deleted));
+        assert_eq!(open_instances(&account, &before.template_id), [id(11)]);
     }
 
-    /// Two open instances of one repeating task: checked off, then reopened
-    /// (the next one its completion made stays open).
+    #[test]
+    fn a_reopened_instance_keeps_a_next_one_that_was_changed() {
+        let mut replica = seeded();
+        let rule = json!({ "unit": "week", "every": 1, "start": TODAY });
+        let account = apply(
+            &mut replica,
+            &[Op::Act(Action::SetRepeat {
+                task_id: id(11),
+                rule,
+            })],
+        );
+        let template = account.task(&id(11)).unwrap().template_id.clone();
+        let account = apply(&mut replica, &toggle(&id(11)));
+        let next = open_instances(&account, &template)[0].clone();
+        apply(
+            &mut replica,
+            &[Op::Act(Action::ChangeTask {
+                task_id: next.clone(),
+                fields: obj(json!({ "title": "Water the plants, all of them" })),
+            })],
+        );
+        let account = apply(&mut replica, &toggle(&id(11)));
+        let mut open = open_instances(&account, &template);
+        open.sort();
+        let mut both = vec![id(11), next];
+        both.sort();
+        assert_eq!(open, both);
+    }
+
+    /// Two open instances of one repeating task: checked off, the next one
+    /// changed (so it is no longer untouched), then reopened.
     fn two_open_instances(replica: &mut Replica) -> (Option<String>, Vec<String>) {
         let rule = json!({ "unit": "week", "every": 1, "start": TODAY });
         let account = apply(
@@ -882,7 +913,15 @@ mod tests {
             })],
         );
         let template = account.task(&id(11)).unwrap().template_id.clone();
-        apply(replica, &toggle(&id(11)));
+        let account = apply(replica, &toggle(&id(11)));
+        let next = open_instances(&account, &template)[0].clone();
+        apply(
+            replica,
+            &[Op::Act(Action::ChangeTask {
+                task_id: next,
+                fields: obj(json!({ "notes": "Also the cactus" })),
+            })],
+        );
         let account = apply(replica, &toggle(&id(11)));
         let open = open_instances(&account, &template);
         assert_eq!(open.len(), 2);
@@ -907,6 +946,20 @@ mod tests {
             .iter()
             .map(|t| Op::Act(Action::DeleteTask { task_id: t.clone() }))
             .collect();
+        let account = apply(&mut replica, &ops);
+        let now_open = open_instances(&account, &template);
+        assert_eq!(now_open.len(), 1, "one next instance");
+        assert!(!open.contains(&now_open[0]));
+    }
+
+    #[test]
+    fn the_selection_delete_action_makes_the_next_one() {
+        // What the interface sends now: one DeleteTasks (spec/entities.md §9.3).
+        let mut replica = seeded();
+        let (template, open) = two_open_instances(&mut replica);
+        let ops = vec![Op::Act(Action::DeleteTasks {
+            task_ids: open.clone(),
+        })];
         let account = apply(&mut replica, &ops);
         let now_open = open_instances(&account, &template);
         assert_eq!(now_open.len(), 1, "one next instance");
