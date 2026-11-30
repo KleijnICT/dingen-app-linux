@@ -16,7 +16,7 @@ offline, and syncs when it can.
 Install it from the [releases page](#installing) (x86_64), from the AUR as
 `dingen-bin` once it is published there, or [build it](#building).
 
-Status: version 1.0.0-beta.4 (`CHANGELOG.md`). It does everything of the
+Status: version 1.0.0-beta.5 (`CHANGELOG.md`). It does everything of the
 web app 1.0.0-beta.4 that applies to a desktop client (`PARITY.md`, Linux column):
 signing in (with two-step verification, registration, invitations, demo
 accounts), offline work with a local replica, every list and view, writing
@@ -66,7 +66,7 @@ Debian and Ubuntu: `sudo apt install libgtk-4-1 libadwaita-1-0
 libsecret-tools`).
 
 ```sh
-v=1.0.0-beta.4
+v=1.0.0-beta.5
 gh release download v$v -R KleijnICT/dingen-app-linux   # or download both files from the page
 sha256sum -c dingen-$v-x86_64-linux.tar.gz.sha256
 tar xzf dingen-$v-x86_64-linux.tar.gz

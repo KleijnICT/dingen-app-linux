@@ -2,6 +2,23 @@
 
 The version of Dingen for Linux follows the Dingen app it matches.
 
+## 1.0.0-beta.5
+
+Ready for anyone who runs a Dingen server. A pre-release for x86_64 Linux.
+
+- Signing in starts with your own server: "Self-hosted" is the first choice,
+  with the server address, a line saying that Dingen needs a server you or
+  someone you know run, and a link to how to run one
+  (https://dingen.app/docs/). Dingen's own server, by invitation, is the
+  second choice. A returning user keeps the remembered choice.
+- An AppStream file (`io.github.kleijnict.Dingen.metainfo.xml`), installed
+  with the app, for software centres.
+- A package for the AUR (`dingen-bin`), prepared in `packaging/aur`.
+- The core is pinned to a tag of dingen-app-tui, so a version always builds
+  the same.
+- The README says first that the app needs a Dingen server; issue forms and
+  a security policy for reporting problems privately.
+
 ## 1.0.0-beta.4
 
 Undo for repeating tasks, with the rules of Dingen 1.0.0-beta.4. A

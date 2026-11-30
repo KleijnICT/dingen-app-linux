@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Martien de Kleijn -->
+<component type="desktop-application">
+  <id>io.github.kleijnict.Dingen</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+
+  <name>Dingen</name>
+  <summary>A calm GTD task manager for your own Dingen server</summary>
+  <summary xml:lang="nl">Een rustige GTD-takenlijst voor je eigen Dingen-server</summary>
+
+  <developer id="io.github.kleijnict">
+    <name>Martien de Kleijn</name>
+  </developer>
+
+  <description>
+    <p>
+      Dingen for Linux is a native app for Dingen, a calm task manager built on
+      Getting Things Done. Capture what is on your mind in the Inbox, plan your
+      day in Today, see what is coming in Upcoming, and keep projects and areas
+      of your life in order with tags and a weekly review.
+    </p>
+    <p xml:lang="nl">
+      Dingen voor Linux is een eigen app voor Dingen, een rustige takenlijst
+      volgens Getting Things Done. Leg in de Inbox vast wat je bezighoudt, plan
+      je dag in Vandaag, zie in Binnenkort wat eraan komt, en houd projecten en
+      gebieden van je leven op orde met tags en een wekelijkse review.
+    </p>
+    <p>
+      The app keeps a local copy of your tasks, so it works offline and feels
+      instant; it syncs with your Dingen server in the background.
+    </p>
+    <p xml:lang="nl">
+      De app houdt een kopie van je taken bij zich, dus hij werkt zonder
+      verbinding en reageert meteen; op de achtergrond synchroniseert hij met
+      je Dingen-server.
+    </p>
+    <ul>
+      <li>Inbox, Today, Upcoming, Anytime, Someday and the Logbook</li>
+      <li xml:lang="nl">Inbox, Vandaag, Binnenkort, Op elk moment, Ooit en het Logboek</li>
+      <li>Projects with headings, areas, tags, checklists, deadlines, reminders and repeating tasks</li>
+      <li xml:lang="nl">Projecten met kopjes, gebieden, tags, checklists, deadlines, herinneringen en herhalende taken</li>
+      <li>A weekly review of projects and areas</li>
+      <li xml:lang="nl">Een wekelijkse review van projecten en gebieden</li>
+      <li>Calendars beside your tasks, agents with access you choose, export and import</li>
+      <li xml:lang="nl">Agenda's naast je taken, agents met toegang die jij kiest, exporteren en importeren</li>
+    </ul>
+    <p>
+      Dingen for Linux is a client: you need a Dingen server (1.0.0-beta.1 or
+      newer) that you, or someone you know, run, with Docker or as a Home
+      Assistant app.
+    </p>
+    <p xml:lang="nl">
+      Dingen voor Linux is een client: je hebt een Dingen-server nodig (versie
+      1.0.0-beta.1 of nieuwer) die jij, of iemand die je kent, draait, met
+      Docker of als Home Assistant-app.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.kleijnict.Dingen.desktop</launchable>
+
+  <url type="homepage">https://dingen.app</url>
+  <url type="help">https://dingen.app/docs/</url>
+  <url type="bugtracker">https://github.com/KleijnICT/dingen-app-linux/issues</url>
+  <url type="vcs-browser">https://github.com/KleijnICT/dingen-app-linux</url>
+
+  <categories>
+    <category>Office</category>
+    <category>ProjectManagement</category>
+  </categories>
+  <keywords>
+    <keyword>tasks</keyword>
+    <keyword>todo</keyword>
+    <keyword>gtd</keyword>
+    <keyword xml:lang="nl">taken</keyword>
+  </keywords>
+
+  <provides>
+    <binary>dingen</binary>
+  </provides>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <recommends>
+    <internet>first-run</internet>
+  </recommends>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <content_rating type="oars-1.1" />
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Today, in the light palette</caption>
+      <image>https://raw.githubusercontent.com/KleijnICT/dingen-app-linux/main/store/screenshots/today-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Today, in the dark palette</caption>
+      <image>https://raw.githubusercontent.com/KleijnICT/dingen-app-linux/main/store/screenshots/today-dark.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A project with its task open beside it</caption>
+      <image>https://raw.githubusercontent.com/KleijnICT/dingen-app-linux/main/store/screenshots/project-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Signing in to your own server</caption>
+      <image>https://raw.githubusercontent.com/KleijnICT/dingen-app-linux/main/store/screenshots/signin-dark.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="1.0.0~beta.5" date="2026-11-30" type="development">
+      <description>
+        <p>Ready for anyone: self-hosted is the first choice when signing in, with a link to how to run a server; an AppStream file and a package for the AUR.</p>
+      </description>
+    </release>
+    <release version="1.0.0~beta.4" date="2026-11-30" type="development">
+      <description>
+        <p>Reopening an instance of a repeating task takes back its untouched next one.</p>
+      </description>
+    </release>
+    <release version="1.0.0~beta.3" date="2026-11-30" type="development">
+      <description>
+        <p>The first release: undo for checking off, and a count beside Review.</p>
+      </description>
+    </release>
+  </releases>
+</component>
