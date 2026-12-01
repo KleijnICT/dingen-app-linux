@@ -9,6 +9,9 @@ click:#demo:sam@example.com
 wait:5000
 click:#nav:today
 wait:2000
+click:#today-new:ok
+wait:1500
+size:#nav:today
 windowshot:today-TAG
 click:Crumb & Co. website
 wait:1500
@@ -16,5 +19,6 @@ key:window=Down
 wait:300
 key:window=Return
 wait:1500
+size:#nav:today
 windowshot:project-TAG
 quit

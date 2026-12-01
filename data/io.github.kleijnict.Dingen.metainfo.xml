@@ -94,11 +94,11 @@
 
   <screenshots>
     <screenshot type="default">
-      <caption>Today, in the light palette</caption>
+      <caption>Today: the appointments of the day on top, then the tasks, then This Evening</caption>
       <image>https://raw.githubusercontent.com/KleijnICT/dingen-app-linux/main/store/screenshots/today-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Today, in the dark palette</caption>
+      <caption>Today in the dark palette</caption>
       <image>https://raw.githubusercontent.com/KleijnICT/dingen-app-linux/main/store/screenshots/today-dark.png</image>
     </screenshot>
     <screenshot>
@@ -112,9 +112,10 @@
   </screenshots>
 
   <releases>
-    <release version="1.0.0~beta.5" date="2026-11-30" type="development">
+    <release version="1.0.0~beta.5" date="2026-12-01" type="development">
       <description>
-        <p>Ready for anyone: self-hosted is the first choice when signing in, with a link to how to run a server; an AppStream file and a package for the AUR.</p>
+        <p>Today as in Things: the day's appointments on top, then the tasks of the day, then This Evening; the evening is the only daypart.</p>
+        <p>Self-hosted is the first choice when signing in, and a server by invitation can be asked for one from the sign-in screen.</p>
       </description>
     </release>
     <release version="1.0.0~beta.4" date="2026-11-30" type="development">

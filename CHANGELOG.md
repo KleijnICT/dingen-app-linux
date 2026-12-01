@@ -4,20 +4,47 @@ The version of Dingen for Linux follows the Dingen app it matches.
 
 ## 1.0.0-beta.5
 
-Ready for anyone who runs a Dingen server. A pre-release for x86_64 Linux.
+Today as in Things, and ready for anyone who runs a Dingen server. A
+pre-release for x86_64 Linux, with the rules of Dingen 1.0.0-beta.5. The
+sync protocol is unchanged (4), so it works with every server from
+1.0.0-beta.1; requesting an invitation needs a server of 1.0.0-beta.5.
 
-- Signing in starts with your own server: "Self-hosted" is the first choice,
-  with the server address, a line saying that Dingen needs a server you or
-  someone you know run, and a link to how to run one
+- **Today as in Things.** The appointments of the day stand together on
+  top, then the projects and the tasks of the day in their Today order, then
+  one section This Evening (with a moon and its estimated time). This
+  Evening only shows when a task is in it, and while you drag, as a place to
+  drop; dragging between the list of the day and This Evening plans a task
+  for the evening or takes it off.
+- **Only the evening.** Morning and afternoon are gone: from Today, the When
+  picker and the task panel. A task that still has one stored reads as
+  having none and keeps its place and its reminder; nothing is changed until
+  you change the task, and the app only ever writes evening or nothing.
+- **The When picker** has Today and This Evening side by side. A later date
+  keeps a task's evening, and under it one switch, Evening, plans the task
+  for that evening; it then carries a small moon in Upcoming and lands in
+  This Evening when its day comes. A new reminder is suggested at 19:00 for
+  an evening task, else 09:00.
+- **Upcoming** shows per day the appointments first, then projects and
+  tasks.
+- **Signing in starts with your own server.** "Self-hosted" is the first
+  choice, with the server address, a line saying Dingen needs a server you
+  or someone you know run, and a link to how to run one
   (https://dingen.app/docs/). Dingen's own server, by invitation, is the
-  second choice. A returning user keeps the remembered choice.
-- An AppStream file (`io.github.kleijnict.Dingen.metainfo.xml`), installed
-  with the app, for software centres.
-- A package for the AUR (`dingen-bin`), prepared in `packaging/aur`.
-- The core is pinned to a tag of dingen-app-tui, so a version always builds
-  the same.
-- The README says first that the app needs a Dingen server; issue forms and
-  a security policy for reporting problems privately.
+  second. A returning user keeps the remembered choice.
+- **Request an invitation.** On a server that is by invitation and takes
+  requests, the sign-in screen offers "Request an invitation": your email
+  address, and if you like a name and a message, go to its administrator.
+  Administrators choose where requests are mailed in Settings →
+  Administration → Registration.
+- **For software centres and the AUR.** An AppStream file
+  (`io.github.kleijnict.Dingen.metainfo.xml`) is installed with the app, and
+  a package `dingen-bin` for the AUR is prepared in `packaging/aur`.
+- **Reproducible builds.** The shared core is pinned to a tag of
+  dingen-app-tui (`core-v1.0.0-beta.5`, conformance set version 5, 655
+  cases).
+- The README says first that the app needs a Dingen server; there are issue
+  forms, a security policy for reporting problems privately, and new store
+  screenshots.
 
 ## 1.0.0-beta.4
 

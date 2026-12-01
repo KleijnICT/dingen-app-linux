@@ -862,6 +862,31 @@ mod tests {
     }
 
     #[test]
+    fn dropping_back_into_the_day_takes_the_evening_off() {
+        // From This Evening into the list of the day (entities.md §6.2).
+        let mut replica = seeded();
+        let account = replica.account().unwrap();
+        let evening = Group {
+            target: None,
+            order_field: OrderField::TodayOrder,
+            daypart: Some(Some("evening".into())),
+            rows: vec![],
+        };
+        let account = apply(&mut replica, &drop_tasks(&account, TODAY, &[id(10)], &evening, 0));
+        let day = Group {
+            target: None,
+            order_field: OrderField::TodayOrder,
+            daypart: Some(None),
+            rows: vec![id(11)],
+        };
+        let account = apply(&mut replica, &drop_tasks(&account, TODAY, &[id(10)], &day, 0));
+        let task = account.task(&id(10)).unwrap();
+        assert_eq!(task.when, When::Date(TODAY.into()));
+        assert_eq!(task.daypart, None);
+        assert_eq!(task.raw["daypart"], json!(null));
+    }
+
+    #[test]
     fn moving_several_keeps_their_order() {
         let mut replica = seeded();
         let ops = move_tasks(&[id(12), id(10)], &MoveTarget::Area { area_id: id(1) });

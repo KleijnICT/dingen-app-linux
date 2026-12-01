@@ -435,7 +435,18 @@ pub(super) fn run(window: &adw::ApplicationWindow) {
     glib::spawn_future_local(async move {
         glib::timeout_future(Duration::from_millis(1500)).await;
         for line in steps {
-            let pause = match step(&window, &line) {
+            // A window caught between two frames draws nothing: try again a
+            // few times before giving up on a screenshot.
+            let mut result = step(&window, &line);
+            for _ in 0..8 {
+                if !matches!(&result, Err(e) if e.as_str() == "an empty window") {
+                    break;
+                }
+                window.queue_draw();
+                glib::timeout_future(Duration::from_millis(300)).await;
+                result = step(&window, &line);
+            }
+            let pause = match result {
                 Ok(extra) => {
                     eprintln!("dev: {line}");
                     extra.unwrap_or(0)
