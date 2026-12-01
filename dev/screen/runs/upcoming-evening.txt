@@ -1,0 +1,22 @@
+// Upcoming per day, and the When picker of a later date (dev/headless.sh … demo light).
+resize:1280x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:5000
+click:#nav:upcoming
+wait:2000
+windowshot:upcoming
+key:window=Down
+wait:300
+key:window=Return
+wait:1500
+click:#field:when
+wait:800
+sheetshot:when-later
+click:#when:evening-switch
+wait:2500
+windowshot:upcoming-evening
+quit

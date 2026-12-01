@@ -106,7 +106,7 @@ Reading is done on both clients (step 3). What is still missing for parity:
 | ----- | --------------------------------------------------------------------------------------------- | ------------------------------------------- | ----------------- | --------- | ------------- | ------- | --- | --- |
 | A2.1  | See Inbox, Today, Upcoming, Anytime, Someday and Logbook with the right tasks in the right order | `lists.ts`, `ListPage.tsx`                  |                   | sync      | ✅ conf `views` | yes    | [x] | [x] |
 | A2.2  | See counts in the sidebar (Inbox, Today; Review: how many are due, since 30 Nov 2026)          | `lists.ts` `countFor`, `Sidebar.tsx`        |                   | sync      | ❌ which lists count | yes | [x] | [x] |
-| A2.3  | Today in dayparts: no daypart, Morning, Afternoon, Evening, with a duration total per group and for the day | `TodayBody.tsx`, `dayparts.ts`  |                   | sync      | conf `dayparts`, `duration` (grouping rule ❌) | yes | [x] | [x] |
+| A2.3  | Today as in Things (beta.5): the day's events together on top, projects, the tasks of the day, then This Evening (only with a task, or while dragging); duration totals. A stored morning/afternoon reads as none | `TodayBody.tsx`, `dayparts.ts`  |                   | sync      | ✅ conf `today` `todaySections`, `dayparts` `eveningOnly`, `duration` | yes | [x] | [x] |
 | A2.4  | Today "My order" or "By project" (per device)                                                 | `ListPage.tsx`, `prefs.ts` `todayView`      |                   | sync      | ❌ (client choice) | yes  | [x] | [x] |
 | A2.5  | Focus mode on Today: only today's tasks, full width                                           | `focus.ts`, `ListPage.tsx`                  | `F`, `Esc` leaves | —         | n/a (UI)       | yes; on a phone Today is already full width: skip | [x] | n/a |
 | A2.6  | Filter a list by tag                                                                          | `TagFilter.tsx`, `PageHeader.tsx`           |                   | sync      | ❌             | yes      | [x] | [x] |
@@ -127,7 +127,7 @@ Reading is done on both clients (step 3). What is still missing for parity:
 | A3.2  | Quick capture: Enter in a new task's title saves it and starts the next; Enter on an empty title or Esc ends | `TaskPanel.tsx` (beta.2)                      | `Enter`, `Esc`                                                       | sync      | ❌                             | yes     | [x] | [x] |
 | A3.3  | Complete and reopen (a repeating task makes its next instance); a completed task stays 4 s in its list, where a second click reopens it (since 30 Nov 2026); reopening an instance takes back its untouched next one (beta.4) | `TaskRow.tsx`, `TaskPanel.tsx`                     | click the box                                                        | sync      | ✅ conf `actions` `toggleTask` | yes     | [x] | [x] |
 | A3.4  | Edit title and notes                                                                                    | `TaskPanel.tsx`                                    | `Enter` in the title closes the panel                                | sync      | ✅ conf `changeTask`            | yes     | [x]       | [x] |
-| A3.5  | Plan When: Inbox, Today, Tomorrow, Next week, Anytime, Someday, a date; with a daypart                  | `WhenPicker.tsx`, `ScheduleField.tsx`, `dayparts.ts` |                                                                    | sync      | conf `actions`, `dayparts`; "Next week" rule ❌ | yes | [x]       | [x] |
+| A3.5  | Plan When: Inbox, Today, This Evening, Tomorrow, Next week, Anytime, Someday, a date; under a later date an Evening switch (beta.5) | `WhenPicker.tsx`, `ScheduleField.tsx`, `dayparts.ts` |                                                                    | sync      | conf `actions`, `dayparts`; "Next week" rule ❌ | yes | [x]       | [x] |
 | A3.6  | Set a reminder: days before and a time (only with a date)                                               | `TaskPanel.tsx` (`time` field)                     |                                                                      | sync      | ✅ conf `reminders` (`fields`)  | yes     | [x]       | [x] |
 | A3.7  | Set or clear a deadline                                                                                 | `DeadlineField.tsx`                                |                                                                      | sync      | ✅ entities                     | yes     | [x]       | [x] |
 | A3.8  | Repeat: every n days/weeks/months/years, weekdays, on schedule or after completion, from, until, deadline days after; stop repeating | `RepeatEditor.tsx` | `Esc` closes | sync | ✅ conf `repeat`, `setRepeat`/`stopRepeat` | yes | [x]       | [x] |
@@ -142,7 +142,7 @@ Reading is done on both clients (step 3). What is still missing for parity:
 | A3.17 | Open, close and walk through tasks with the keyboard                                                    | `taskPanel.ts` `listKeyAction`, `useTaskList.ts`   | `↑`/`↓` move (panel follows), `Enter` opens, `Esc` closes then deselects, double-click opens | — | n/a | desktop only | [x]              | n/a |
 | A3.18 | Select several: Shift-click, Ctrl-click, Shift+`↑`/`↓`; on touch a long press                          | `selection.ts`, `TaskRow.tsx`                      | as said; `Esc` clears; `Backspace`/`Delete` deletes all (asks)       | —         | n/a                           | yes     | [x] | [x] long press |
 | A3.19 | Act on a selection: Done, When, Move, Tags, Reminder, Assign, Delete                                    | `Toolbar.tsx`, `SelectionTools.tsx`, `taskActions.ts` `moveTasks` | | sync | ❌ order of a batch move | yes | [x] | [x] |
-| A3.20 | Reorder by drag; drag into Today's daypart groups, between headings, onto a sidebar list, project or area; a selection drags along | `dnd.ts`, `Shell.tsx` | | sync | conf `order` (keys); `todayOrder` vs `order` ❌ | yes (see conventions) | [x] ‡ | [x] lists via the Move sheet |
+| A3.20 | Reorder by drag; drag between Today's list and This Evening, between headings, onto a sidebar list, project or area; a selection drags along | `dnd.ts`, `Shell.tsx` | | sync | conf `order` (keys); `todayOrder` vs `order` ❌ | yes (see conventions) | [x] ‡ | [x] lists via the Move sheet |
 | A3.21 | Open a task from a link (`?task=<id>`), and from a reminder notification                                | `router.ts` `taskPath`, `pwa.ts`                   |                                                                      | —         | n/a                           | Linux: `dingen://task/<id>` or a D-Bus activation; Android: an intent with the id | [x] | [x] dingen://task, shared link |
 
 Repeat templates, instances and the "next instance on completion" logic are
@@ -208,7 +208,7 @@ and most of them are not in `spec/`. See the spec gaps at the end.
 
 | Id   | User can                                                                                  | Web                                      | Keys          | Endpoints                                             | Spec | Desktop | L   | A   |
 | ---- | ----------------------------------------------------------------------------------------- | ---------------------------------------- | ------------- | ----------------------------------------------------- | ---- | ------- | --- | --- |
-| B2.1 | See appointments in Today (under the daypart of their start) and in Upcoming per day; all-day and multi-day (first, middle, last day) | `CalendarEvents.tsx`, `TodayBody.tsx`, `dayparts.ts` | | `GET /api/calendars/events?from=&to=` (≤ 62 days) | ❌ | yes | [x] | [x] |
+| B2.1 | See appointments together on top of Today and of each day in Upcoming; all-day and multi-day (first, middle, last day) | `CalendarEvents.tsx`, `TodayBody.tsx`, `dayparts.ts` | | `GET /api/calendars/events?from=&to=` (≤ 62 days) | ❌ | yes | [x] | [x] |
 | B2.2 | Still see the last known appointments offline (cache per user), refreshed every 15 min, sooner when a feed failed | `calendar.ts` |    | as B2.1                                              | ❌    | yes; cache next to the replica | [x] | [x] |
 | B2.3 | Hide another area's appointments with Today's area filter                                 | `areaFilter.ts` (`filterEvents`)         |               | as B2.1 (`areaId`)                                    | ❌    | yes     | [x] | [x] |
 | B2.4 | Add a calendar by secret iCal address (https:// or webcal://), with a name, colour and area | `CalendarSettings.tsx`                 | `Enter`, `Esc` | `POST /api/calendars`                               | ❌    | yes     | [x] | [x] |
@@ -500,10 +500,10 @@ from the web app") each of these blocks a feature until it is written down.
 10. **Moving several tasks at once.** The orders a batch gets
     (`taskActions.ts` `batchFields`), and which of `order` or `todayOrder`
     a drop in Today changes.
-11. **Today's layout.** The grouping into dayparts with calendar events
-    under the daypart of their start, the "My order" and "By project" views,
-    and the duration totals; `dayparts.json` covers the daypart of a time,
-    not the grouping.
+11. **Today's layout.** Since conformance set 5, `today` / `todaySections`
+    pins the two sections (the day and This Evening) and `dayparts` the
+    evening-only rules; the "My order" and "By project" views and the
+    duration totals are still the web app's (`TodayBody.tsx`).
 12. **Project and area pages.** The sections (no heading, per heading,
     Someday, Completed) and that a just-completed task stays in place
     (`sections.ts`).

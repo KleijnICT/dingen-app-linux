@@ -152,7 +152,9 @@ impl Ui {
                             .iter()
                             .filter_map(|t| account.task(t))
                             .map(|task| {
-                                let part = if several && when.date().is_some() && daypart.is_none() {
+                                // Several to a later date: each keeps its own evening.
+                                let later = when.date().is_some_and(|d| d > today().as_str());
+                                let part = if several && later && daypart.is_none() {
                                     task.daypart.as_deref()
                                 } else {
                                     daypart
@@ -395,6 +397,20 @@ impl Ui {
         }
         if task.template_id.is_some() {
             meta.append(&icon("repeat", &muted, 13));
+        }
+        // The evening mark of a planned task, where rows show their day
+        // (Upcoming, and lists with dates); Today has its section for it.
+        let upcoming = *self.page.borrow() == Page::Upcoming;
+        if task.is_open()
+            && (show_date || upcoming)
+            && task.when.date().is_some()
+            && task.daypart.as_deref() == Some("evening")
+        {
+            let part = row_box(3);
+            part.add_css_class("evening-mark");
+            part.append(&icon("moon", palette.get("evening"), 12));
+            part.append(&label(&tr("Evening").to_lowercase(), &["meta"]));
+            meta.append(&part);
         }
         if let Some(minutes) = task.duration {
             meta.append(&label(&misc::format_duration(minutes, hour_unit()), &["meta"]));

@@ -12,6 +12,7 @@ const NL: &[(&str, &str)] = &[
     ("Morning", "Ochtend"),
     ("Afternoon", "Middag"),
     ("Evening", "Avond"),
+    ("This Evening", "Vanavond"),
     ("Tomorrow", "Morgen"),
     ("Yesterday", "Gisteren"),
     ("Completed", "Afgerond"),

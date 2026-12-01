@@ -948,12 +948,13 @@ impl Ui {
                     false,
                     move |when, daypart| {
                         let account = ui2.account.borrow().clone();
-                        // With several, a date keeps each task's own daypart.
+                        // With several, a later date keeps each task's own evening.
                         let ops = chosen2
                             .iter()
                             .filter_map(|id| account.task(id))
                             .map(|task| {
-                                let part = if several && when.date().is_some() && daypart.is_none() {
+                                let later = when.date().is_some_and(|d| d > today().as_str());
+                                let part = if several && later && daypart.is_none() {
                                     task.daypart.as_deref()
                                 } else {
                                     daypart

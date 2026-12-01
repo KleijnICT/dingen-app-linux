@@ -188,7 +188,7 @@ impl Ui {
                     let heading = self.heading(&date_words(day, today), true, None);
                     heading.set_widget_name(&format!("group:{day}"));
                     self.content.append(&heading);
-                    if let Some(events) = self.day_events(account, day, None, None) {
+                    if let Some(events) = self.day_events(account, day, None) {
                         self.content.append(&events);
                     }
                     for dated in projects.upcoming.iter().filter(|d| d.date == day) {
@@ -262,9 +262,7 @@ impl Ui {
         }
 
         let has_events = match page {
-            Page::Today => {
-                !self.focus.get() && self.day_events(account, today, None, area.as_deref()).is_some()
-            }
+            Page::Today => !self.focus.get() && self.day_events(account, today, area.as_deref()).is_some(),
             Page::Upcoming => !self.event_days().is_empty(),
             _ => false,
         };
@@ -339,13 +337,13 @@ impl Ui {
         area: Option<&str>,
     ) {
         let focus = self.focus.get();
-        // Appointments of the whole day and those that began before, on top.
+        // Today as in Things (entities.md §6.2): the appointments of the day
+        // together on top, then the projects and the tasks of the day in their
+        // Today order, then This Evening.
         if !focus {
-            if let Some(events) = self.day_events(account, today, Some(None), area) {
+            if let Some(events) = self.day_events(account, today, area) {
                 self.content.append(&events);
             }
-        }
-        if !focus {
             for id in listed {
                 if let Some(project) = account.project(id) {
                     self.content
@@ -353,125 +351,128 @@ impl Ui {
                 }
             }
         }
-        // Only a task planned for a day has a daypart that counts.
-        let groups = dingen_core::today::tasks_by_daypart(shown.iter().map(|t| {
+        // Only a task planned for a day has an evening that counts.
+        let sections = dingen_core::today::today_sections(shown.iter().map(|t| {
             (
                 t.id.as_str(),
                 t.daypart.as_deref().filter(|_| t.when.date().is_some()),
             )
         }));
-        let grouped = today_view_grouped();
         let of = |ids: &[String]| -> Vec<&Task> {
             ids.iter()
                 .filter_map(|id| shown.iter().find(|t| &t.id == id).copied())
                 .collect()
         };
-        let when_today = When::Date(today.to_string());
-        for (part, name) in [
-            (None, ""),
-            (Some("morning"), "Morning"),
-            (Some("afternoon"), "Afternoon"),
-            (Some("evening"), "Evening"),
-        ] {
-            let items = of(groups.of(part));
-            let daypart = Some(part.map(str::to_string));
-            let heading = part.map(|p| {
-                let total = misc::total_duration(items.iter().map(|t| t.duration));
-                let heading = self.heading(tr(name), true, Some(total));
-                heading.set_widget_name(&format!("group:{p}"));
-                self.content.append(&heading);
-                heading
+        let day = of(&sections.day);
+        let evening = of(&sections.evening);
+        self.today_section(account, containers, today, &day, None);
+        // This Evening, only with a task in it; while something is dragged it
+        // shows anyway, as a place to drop (show_drop_zones).
+        let total = misc::total_duration(evening.iter().map(|t| t.duration));
+        let heading = self.heading(tr("This Evening"), true, Some(total));
+        heading.add_css_class("evening-heading");
+        heading.prepend(&icon("moon", self.palette().get("evening"), 14));
+        heading.set_widget_name("group:evening");
+        self.content.append(&heading);
+        self.today_section(account, containers, today, &evening, Some(&heading));
+    }
+
+    /// One section of Today's tasks: the tasks of the day (`heading` None) or
+    /// This Evening. Dropping in it plans a task for today, without or with
+    /// the evening. Empty, its place to drop shows only while dragging.
+    fn today_section(
+        self: &Rc<Self>,
+        account: &Account,
+        containers: &Containers,
+        today: &str,
+        items: &[&Task],
+        heading: Option<&gtk::Box>,
+    ) {
+        let daypart = Some(heading.map(|_| "evening".to_string()));
+        let target = MoveTarget::When {
+            when: When::Date(today.to_string()),
+            daypart: daypart.clone(),
+        };
+        if items.is_empty() {
+            let rows = Rc::new(crate::edit::Group {
+                target: Some(target),
+                order_field: OrderField::TodayOrder,
+                daypart: daypart.clone(),
+                rows: vec![],
             });
-            // The appointments that start in this daypart, under its heading.
-            let events = (!focus)
-                .then(|| part.and_then(|p| self.day_events(account, today, Some(Some(p)), area)))
-                .flatten();
-            if let Some(events) = &events {
-                self.content.append(events);
+            // The list of the day has no heading: an empty one gets a quiet
+            // place to drop that, like This Evening's, shows only while dragging.
+            let zone = match heading {
+                Some(heading) => heading.clone(),
+                None => {
+                    let zone = self.heading(tr("Today"), false, None);
+                    zone.set_widget_name("group:day");
+                    self.content.append(&zone);
+                    zone
+                }
+            };
+            zone.add_css_class("drop-zone");
+            zone.set_visible(false);
+            self.drop_target(&zone, Spot::GroupEnd(rows));
+            return;
+        }
+        if !today_view_grouped() {
+            // "My order": one list per section with its own order.
+            let rows = self.group(
+                account,
+                containers,
+                today,
+                items,
+                None,
+                OrderField::TodayOrder,
+                daypart.clone(),
+                true,
+                false,
+            );
+            if let Some(heading) = heading {
+                self.drop_target(heading, Spot::GroupEnd(rows));
             }
-            if items.is_empty() && events.is_none() {
-                // An empty group is a place to drop while dragging.
-                let rows = Rc::new(crate::edit::Group {
-                    target: Some(MoveTarget::When {
-                        when: when_today.clone(),
-                        daypart: daypart.clone(),
-                    }),
-                    order_field: OrderField::TodayOrder,
-                    daypart: daypart.clone(),
-                    rows: vec![],
-                });
-                if let Some(heading) = &heading {
-                    heading.add_css_class("drop-zone");
-                    heading.set_visible(false);
-                    self.drop_target(heading, Spot::GroupEnd(rows));
-                }
-                continue;
+            return;
+        }
+        // "By project": each project's and area's order.
+        let mut sorted = items.to_vec();
+        sorted.sort_by(|a, b| dingen_core::order::compare((&a.order, &a.id), (&b.order, &b.id)));
+        if let Some(heading) = heading {
+            let rows = Rc::new(crate::edit::Group {
+                target: Some(target),
+                order_field: OrderField::TodayOrder,
+                daypart: daypart.clone(),
+                rows: vec![],
+            });
+            self.drop_target(heading, Spot::GroupEnd(rows));
+        }
+        for (container, tasks) in lists::group_by_container(account, &sorted) {
+            let target = match &container {
+                Container::None => None,
+                Container::Project(id) => Some(MoveTarget::Project {
+                    project_id: id.clone(),
+                    heading_id: None,
+                }),
+                Container::Area(id) => Some(MoveTarget::Area { area_id: id.clone() }),
+            };
+            let sub = self.container_heading(account, &container);
+            if let Some(sub) = &sub {
+                sub.remove_css_class("rule");
+                sub.add_css_class("subgroup");
             }
-            if items.is_empty() {
-                // Only appointments: the heading still takes drops.
-                let rows = Rc::new(crate::edit::Group {
-                    target: Some(MoveTarget::When {
-                        when: when_today.clone(),
-                        daypart: daypart.clone(),
-                    }),
-                    order_field: OrderField::TodayOrder,
-                    daypart: daypart.clone(),
-                    rows: vec![],
-                });
-                if let Some(heading) = &heading {
-                    self.drop_target(heading, Spot::GroupEnd(rows));
-                }
-                continue;
-            }
-            if !grouped {
-                // "My order": one list per daypart with its own order.
-                let rows = self.group(
-                    account,
-                    containers,
-                    today,
-                    &items,
-                    None,
-                    OrderField::TodayOrder,
-                    daypart.clone(),
-                    true,
-                    false,
-                );
-                if let Some(heading) = &heading {
-                    self.drop_target(heading, Spot::GroupEnd(rows));
-                }
-                continue;
-            }
-            // "By project": each project's and area's order.
-            let mut sorted = items.clone();
-            sorted.sort_by(|a, b| dingen_core::order::compare((&a.order, &a.id), (&b.order, &b.id)));
-            for (container, tasks) in lists::group_by_container(account, &sorted) {
-                let target = match &container {
-                    Container::None => None,
-                    Container::Project(id) => Some(MoveTarget::Project {
-                        project_id: id.clone(),
-                        heading_id: None,
-                    }),
-                    Container::Area(id) => Some(MoveTarget::Area { area_id: id.clone() }),
-                };
-                let sub = self.container_heading(account, &container);
-                if let Some(sub) = &sub {
-                    sub.remove_css_class("rule");
-                    sub.add_css_class("subgroup");
-                }
-                let rows = self.group(
-                    account,
-                    containers,
-                    today,
-                    &tasks,
-                    target,
-                    OrderField::Order,
-                    daypart.clone(),
-                    false,
-                    false,
-                );
-                if let Some(sub) = sub {
-                    self.drop_target(&sub, Spot::GroupEnd(rows));
-                }
+            let rows = self.group(
+                account,
+                containers,
+                today,
+                &tasks,
+                target,
+                OrderField::Order,
+                daypart.clone(),
+                false,
+                false,
+            );
+            if let Some(sub) = sub {
+                self.drop_target(&sub, Spot::GroupEnd(rows));
             }
         }
     }

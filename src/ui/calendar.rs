@@ -2,7 +2,7 @@
 //! api.md §2.2): today and the next 14 days, asked every 15 minutes (70
 //! seconds after a feed failed), on a new day and when the window comes
 //! back; the last answer is kept next to the replica to show offline. They
-//! show in Today under the daypart of their start and per day in Upcoming;
+//! show together on top of Today and of each day in Upcoming;
 //! where an event goes is the core's (`today`).
 
 use super::*;
@@ -125,24 +125,16 @@ impl Ui {
         );
     }
 
-    /// The appointments of a day (of one daypart group in Today), compact
-    /// above the tasks. Nothing when there are none.
-    pub(super) fn day_events(
-        &self,
-        account: &Account,
-        date: &str,
-        slot: Option<Option<&str>>,
-        area: Option<&str>,
-    ) -> Option<gtk::Box> {
+    /// The appointments of a day, compact above its tasks (in Today and in
+    /// Upcoming alike, entities.md §6.2): all-day ones first, then by time.
+    /// Nothing when there are none.
+    pub(super) fn day_events(&self, account: &Account, date: &str, area: Option<&str>) -> Option<gtk::Box> {
         let data = self.calendar.borrow();
         let events = data.for_area(account, area);
-        let ids: Vec<String> = match slot {
-            Some(part) => today::events_by_daypart(&events, date).of(part).to_vec(),
-            None => today::events_on_day(&events, date)
-                .iter()
-                .map(|e| e.id.clone())
-                .collect(),
-        };
+        let ids: Vec<String> = today::events_on_day(&events, date)
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
         if ids.is_empty() {
             return None;
         }

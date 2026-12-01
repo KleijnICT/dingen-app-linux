@@ -340,8 +340,9 @@ impl Ui {
         page.upcast()
     }
 
-    /// The one way to plan: Inbox, Today, Tomorrow, Next week, Anytime,
-    /// Someday or a date, and under a date the daypart. It keeps its own
+    /// The one way to plan: Inbox, Today, This Evening, Tomorrow, Next week,
+    /// Anytime, Someday or a date; under a later date a switch for its
+    /// evening (entities.md §6.2). It keeps its own
     /// state, as the window is not redrawn while it is open.
     pub(super) fn when_picker(
         self: &Rc<Self>,
@@ -356,7 +357,14 @@ impl Ui {
         let root = column(4);
         root.add_css_class("when-picker");
         root.set_width_request(264);
-        fill_when_picker(&root, popover, &state, for_project, &change);
+        fill_when_picker(
+            &root,
+            popover,
+            &state,
+            for_project,
+            &change,
+            &Rc::new(self.palette()),
+        );
         root.upcast()
     }
 
@@ -539,29 +547,39 @@ fn fill_when_picker(
     state: &Rc<RefCell<(When, Option<String>)>>,
     for_project: bool,
     change: &WhenChange,
+    palette: &Rc<Palette>,
 ) {
     clear(root);
     let today = today();
     let (when, daypart) = state.borrow().clone();
     root.append(&sheet_heading(tr("When")));
     let chips = chip_row();
-    for (key, choice, stay) in edit::when_choices(&today, for_project) {
-        let button = chip(tr(key), edit::when_active(&choice, &when, &today), false);
-        button.set_widget_name(&format!("when:{key}"));
-        let (root2, popover2, state2, change2) =
-            (root.clone(), popover.clone(), state.clone(), change.clone());
+    let choices = edit::when_choices(&when, daypart.as_deref(), &today, for_project);
+    for choice in choices.clone() {
+        let button = chip(tr(choice.key), choice.active, false);
+        button.set_widget_name(&format!("when:{}", choice.key));
+        if choice.key == "This Evening" {
+            prepend_moon(&button, palette);
+        }
+        let (root2, popover2, state2, change2, palette2) = (
+            root.clone(),
+            popover.clone(),
+            state.clone(),
+            change.clone(),
+            palette.clone(),
+        );
         button.connect_clicked(move |_| {
-            let part = if choice.date().is_some() {
-                state2.borrow().1.clone()
-            } else {
-                None
+            // A later date keeps the task's own evening.
+            let part = match choice.daypart {
+                Some(part) => part.map(str::to_string),
+                None => state2.borrow().1.clone(),
             };
-            change2(&choice, part.as_deref());
-            *state2.borrow_mut() = (choice.clone(), part);
-            if stay {
-                fill_when_picker(&root2, &popover2, &state2, for_project, &change2);
-            } else {
+            change2(&choice.when, part.as_deref());
+            *state2.borrow_mut() = (choice.when.clone(), part);
+            if choice.close {
                 popover2.popdown();
+            } else {
+                fill_when_picker(&root2, &popover2, &state2, for_project, &change2, &palette2);
             }
         });
         chips.append(&button);
@@ -570,11 +588,7 @@ fn fill_when_picker(
     let date = when.date().map(str::to_string);
     let other = date
         .as_deref()
-        .filter(|d| {
-            !edit::when_choices(&today, for_project)
-                .iter()
-                .any(|(_, c, _)| edit::when_active(c, &when, &today) && c.date() == Some(d))
-        })
+        .filter(|_| !choices.iter().any(|c| c.active))
         .map(|d| short_date(d, &today));
     let pick = chip(
         other.as_deref().unwrap_or(tr("Pick a date")),
@@ -598,43 +612,60 @@ fn fill_when_picker(
     root.append(&revealer);
     let shown = revealer.clone();
     pick.connect_clicked(move |_| shown.set_reveal_child(!shown.reveals_child()));
-    let (root2, popover2, state2, change2) = (root.clone(), popover.clone(), state.clone(), change.clone());
+    let (root2, popover2, state2, change2, palette2) = (
+        root.clone(),
+        popover.clone(),
+        state.clone(),
+        change.clone(),
+        palette.clone(),
+    );
+    let today2 = today.clone();
     calendar.connect_day_selected(move |calendar| {
         let Ok(text) = calendar.date().format("%Y-%m-%d") else {
             return;
         };
-        let choice = When::Date(text.to_string());
-        let part = state2.borrow().1.clone();
+        let picked = text.to_string();
+        // A later day keeps the evening; today from the calendar is plain Today.
+        let later = picked.as_str() > today2.as_str();
+        let part = if later { state2.borrow().1.clone() } else { None };
+        let choice = When::Date(picked);
         change2(&choice, part.as_deref());
         *state2.borrow_mut() = (choice, part);
-        if for_project {
+        if for_project || !later {
             popover2.popdown();
         } else {
-            fill_when_picker(&root2, &popover2, &state2, for_project, &change2);
+            fill_when_picker(&root2, &popover2, &state2, for_project, &change2, &palette2);
         }
     });
-    if when.date().is_some() && !for_project {
-        root.append(&sheet_heading(tr("Daypart")));
+    // Under a later date, one switch plans the task for that evening.
+    if !for_project && date.as_deref().is_some_and(|d| d > today.as_str()) {
+        let evening = dingen_core::misc::evening_only(daypart.as_deref()).is_some();
+        let switch = chip(tr("Evening"), evening, true);
+        switch.set_widget_name("when:evening-switch");
+        prepend_moon(&switch, palette);
         let parts = chip_row();
-        for (part, name) in [
-            (None, "None"),
-            (Some("morning"), "Morning"),
-            (Some("afternoon"), "Afternoon"),
-            (Some("evening"), "Evening"),
-        ] {
-            let button = chip(tr(name), daypart.as_deref() == part, true);
-            button.set_widget_name(&format!("daypart:{name}"));
-            let (popover2, state2, change2) = (popover.clone(), state.clone(), change.clone());
-            button.connect_clicked(move |_| {
-                let when = state2.borrow().0.clone();
-                change2(&when, part);
-                state2.borrow_mut().1 = part.map(str::to_string);
-                popover2.popdown();
-            });
-            parts.append(&button);
-        }
+        let (popover2, state2, change2) = (popover.clone(), state.clone(), change.clone());
+        switch.connect_clicked(move |_| {
+            let when = state2.borrow().0.clone();
+            let part = (!evening).then_some("evening");
+            change2(&when, part);
+            state2.borrow_mut().1 = part.map(str::to_string);
+            popover2.popdown();
+        });
+        parts.append(&switch);
         root.append(&parts);
     }
+}
+
+/// The evening's moon before the words of a chip.
+fn prepend_moon(button: &gtk::Button, palette: &Palette) {
+    let Some(text) = button.label() else {
+        return;
+    };
+    let content = row_box(5);
+    content.append(&icon("moon", palette.get("evening"), 13));
+    content.append(&label(&text, &[]));
+    button.set_child(Some(&content));
 }
 
 /// A chevron at the end of a menu row that opens a panel.

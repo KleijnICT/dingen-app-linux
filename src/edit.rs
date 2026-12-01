@@ -124,41 +124,68 @@ fn after_last<'a>(orders: impl Iterator<Item = &'a str>) -> String {
 
 // --- Dates ---
 
-/// The When choices of the picker, in order: (key, when, keeps the picker open).
-/// Projects have no Inbox; for a task a date keeps it open for a daypart.
-pub fn when_choices(today: &str, for_project: bool) -> Vec<(&'static str, When, bool)> {
-    let tomorrow = dates::add_days(today, 1).unwrap_or_else(|| today.to_string());
+/// A choice of the When picker (entities.md §6.2).
+#[derive(Debug, Clone, PartialEq)]
+pub struct WhenChoice {
+    /// Its words: "Inbox", "Today", "This Evening", "Tomorrow", …
+    pub key: &'static str,
+    pub when: When,
+    /// The daypart it writes; `None` keeps the task's own evening (a later date).
+    pub daypart: Option<Option<&'static str>>,
+    pub active: bool,
+    /// The picker closes after it; a later date keeps it open for Evening.
+    pub close: bool,
+}
+
+/// The When choices, in order. Today and This Evening are two choices for
+/// the same day; a project has no Inbox and no evening.
+pub fn when_choices(when: &When, daypart: Option<&str>, today: &str, for_project: bool) -> Vec<WhenChoice> {
+    let date = when.date();
+    let is_today = date.is_some_and(|d| d <= today);
+    let evening = !for_project && dingen_core::misc::evening_only(daypart).is_some();
+    let today_when = When::Date(today.to_string());
+    let plain = |key, when: When, active| WhenChoice {
+        key,
+        when,
+        daypart: Some(None),
+        active,
+        close: true,
+    };
+    let later = |key, day: String| WhenChoice {
+        key,
+        active: date == Some(day.as_str()),
+        when: When::Date(day),
+        daypart: None,
+        close: for_project,
+    };
     let mut choices = vec![];
     if !for_project {
-        choices.push(("Inbox", When::Inbox, false));
+        choices.push(plain("Inbox", When::Inbox, *when == When::Inbox));
     }
-    let stay = !for_project;
-    choices.extend([
-        ("Today", When::Date(today.to_string()), stay),
-        ("Tomorrow", When::Date(tomorrow), stay),
-        (
-            "Next week",
-            When::Date(dingen_core::today::next_week(today)),
-            stay,
-        ),
-        ("Anytime", When::Anytime, false),
-        ("Someday", When::Someday, false),
-    ]);
+    choices.push(plain("Today", today_when.clone(), is_today && !evening));
+    if !for_project {
+        choices.push(WhenChoice {
+            key: "This Evening",
+            when: today_when,
+            daypart: Some(Some("evening")),
+            active: is_today && evening,
+            close: true,
+        });
+    }
+    choices.push(later(
+        "Tomorrow",
+        dates::add_days(today, 1).unwrap_or_else(|| today.to_string()),
+    ));
+    choices.push(later("Next week", dingen_core::today::next_week(today)));
+    choices.push(plain("Anytime", When::Anytime, *when == When::Anytime));
+    choices.push(plain("Someday", When::Someday, *when == When::Someday));
     choices
 }
 
-/// Is this choice the current When? Any date up to today counts as Today.
-pub fn when_active(choice: &When, current: &When, today: &str) -> bool {
-    match (choice, current) {
-        (When::Date(c), When::Date(d)) if c == today => d.as_str() <= today,
-        (When::Date(c), When::Date(d)) => c == d && d.as_str() > today,
-        (a, b) => a == b,
-    }
-}
-
-/// The fields for a When and a daypart: without a date there is no daypart.
+/// The fields for a When and a daypart: without a date there is no daypart,
+/// and only the evening is written (entities.md §6.1).
 pub fn when_fields(when: &When, daypart: Option<&str>) -> Value {
-    let daypart = when.date().and(daypart);
+    let daypart = when.date().and(dingen_core::misc::evening_only(daypart));
     json!({ "when": when.to_json(), "daypart": daypart })
 }
 
@@ -701,17 +728,58 @@ mod tests {
     }
 
     #[test]
-    fn today_choice_covers_overdue_dates() {
-        let today = When::Date(TODAY.into());
-        assert!(when_active(&today, &When::Date("2026-11-20".into()), TODAY));
-        assert!(!when_active(&today, &When::Date("2026-11-27".into()), TODAY));
-        assert!(when_active(&When::Someday, &When::Someday, TODAY));
-        assert_eq!(when_choices(TODAY, true).len(), 5);
-        assert_eq!(when_choices(TODAY, false)[0].0, "Inbox");
+    fn today_and_this_evening_are_two_choices() {
+        let keys = |c: &[WhenChoice]| c.iter().map(|c| c.key).collect::<Vec<_>>();
+        let task = when_choices(&When::Inbox, None, TODAY, false);
+        assert_eq!(
+            keys(&task),
+            [
+                "Inbox",
+                "Today",
+                "This Evening",
+                "Tomorrow",
+                "Next week",
+                "Anytime",
+                "Someday"
+            ]
+        );
+        // A project has no Inbox and no evening.
+        let project = when_choices(&When::Anytime, None, TODAY, true);
+        assert_eq!(
+            keys(&project),
+            ["Today", "Tomorrow", "Next week", "Anytime", "Someday"]
+        );
+        let active = |when: When, daypart: Option<&str>| {
+            when_choices(&when, daypart, TODAY, false)
+                .into_iter()
+                .filter(|c| c.active)
+                .map(|c| c.key)
+                .collect::<Vec<_>>()
+        };
+        // An overdue date counts as today; a stored afternoon reads as none.
+        assert_eq!(active(When::Date("2026-11-20".into()), None), ["Today"]);
+        assert_eq!(active(When::Date(TODAY.into()), Some("afternoon")), ["Today"]);
+        assert_eq!(
+            active(When::Date(TODAY.into()), Some("evening")),
+            ["This Evening"]
+        );
+        assert_eq!(
+            active(When::Date("2026-11-27".into()), Some("evening")),
+            ["Tomorrow"]
+        );
+        assert_eq!(active(When::Someday, None), ["Someday"]);
+        // Today and This Evening write their daypart; a later date keeps the
+        // task's own and keeps the picker open for the Evening switch.
+        let evening = task.iter().find(|c| c.key == "This Evening").unwrap();
+        assert_eq!((evening.daypart, evening.close), (Some(Some("evening")), true));
+        let today = task.iter().find(|c| c.key == "Today").unwrap();
+        assert_eq!(today.daypart, Some(None));
+        let tomorrow = task.iter().find(|c| c.key == "Tomorrow").unwrap();
+        assert_eq!((tomorrow.daypart, tomorrow.close), (None, false));
     }
 
     #[test]
-    fn a_daypart_needs_a_date() {
+    fn a_daypart_needs_a_date_and_only_the_evening_is_written() {
         assert_eq!(
             when_fields(&When::Anytime, Some("evening")),
             json!({ "when": { "kind": "anytime" }, "daypart": null })
@@ -720,6 +788,12 @@ mod tests {
             when_fields(&When::Date(TODAY.into()), Some("evening"))["daypart"],
             json!("evening")
         );
+        for old in ["morning", "afternoon"] {
+            assert_eq!(
+                when_fields(&When::Date(TODAY.into()), Some(old))["daypart"],
+                json!(null)
+            );
+        }
     }
 
     #[test]

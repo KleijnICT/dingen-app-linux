@@ -171,8 +171,7 @@ and areas that are due, beside the sidebar, which folds to a rail there;
 area's menu sets how often.
 
 Appointments from calendars (secret iCal addresses, added under Settings →
-Calendars) show in Today under the daypart they start in and per day in
-Upcoming. The app asks for today and the next 14 days every 15 minutes and
+Calendars) show together on top of Today and of each day in Upcoming. The app asks for today and the next 14 days every 15 minutes and
 keeps the last answer to show offline. Days and times are in the server's
 time zone (api.md, open point 3).
 
@@ -267,7 +266,7 @@ Parity with the web app 1.0.0-beta.4 where it applies to a desktop client;
 
 In: sign-in (two-step verification, registration, invitations, forgotten
 passwords, demo accounts), offline use with a local replica and sync, all
-lists and views (dayparts, filters, focus mode, grouping, Logbook as
+lists and views (Today with This Evening, filters, focus mode, grouping, Logbook as
 activity), writing everything, search, local reminders (also in the
 background), Review, calendar appointments, settings, agents, members and
 assignees, administration, export and import, light and dark with the

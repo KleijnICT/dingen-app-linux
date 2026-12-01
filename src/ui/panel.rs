@@ -77,25 +77,19 @@ pub(super) fn field_layout(
     (shown, addable)
 }
 
-/// "Today", "Friday 27 November · afternoon", "Someday".
+/// "Today", "This Evening", "Friday 27 November · evening", "Someday".
 fn when_text(task: &Task, today: &str) -> String {
-    let base = match &task.when {
+    let evening = task.when.date().is_some() && task.daypart.as_deref() == Some("evening");
+    match &task.when {
+        When::Date(date) if date.as_str() <= today && evening => tr("This Evening").to_string(),
         When::Date(date) if date.as_str() <= today => tr("Today").to_string(),
+        When::Date(date) if evening => {
+            format!("{} · {}", date_words(date, today), tr("Evening").to_lowercase())
+        }
         When::Date(date) => date_words(date, today),
         When::Inbox => tr("Inbox").to_string(),
         When::Anytime => tr("Anytime").to_string(),
         When::Someday => tr("Someday").to_string(),
-    };
-    match task.daypart.as_deref().filter(|_| task.when.date().is_some()) {
-        Some(part) => {
-            let name = match part {
-                "morning" => "Morning",
-                "afternoon" => "Afternoon",
-                _ => "Evening",
-            };
-            format!("{base} · {}", tr(name).to_lowercase())
-        }
-        None => base,
     }
 }
 
@@ -319,7 +313,7 @@ impl Ui {
             }
         }
         if field == "time" {
-            // A reminder starts at the start of the daypart.
+            // A new reminder is suggested at 19:00 for the evening, else 09:00.
             if let Some(task) = task
                 .as_deref()
                 .and_then(|id| self.account.borrow().task(id).cloned())
@@ -1597,10 +1591,10 @@ mod tests {
             tr("Today")
         );
         let evening = task(json!({ "when": { "kind": "date", "date": today }, "daypart": "evening" }));
-        assert_eq!(
-            when_text(&evening, today),
-            format!("{} · {}", tr("Today"), tr("Evening").to_lowercase())
-        );
+        assert_eq!(when_text(&evening, today), tr("This Evening"));
+        // A stored afternoon reads as none (entities.md §6.1).
+        let afternoon = task(json!({ "when": { "kind": "date", "date": today }, "daypart": "afternoon" }));
+        assert_eq!(when_text(&afternoon, today), tr("Today"));
         assert_eq!(
             when_text(&task(json!({ "when": { "kind": "someday" } })), today),
             tr("Someday")
