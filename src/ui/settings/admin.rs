@@ -5,7 +5,7 @@
 
 use super::super::sheets::MenuItem;
 use super::super::*;
-use super::{error_text, group, hint};
+use super::{error_text, group, hint, say};
 use serde_json::Value;
 
 /// Back-ups shown before "Show all".
@@ -456,6 +456,10 @@ fn fill_registration(ui: &Rc<Ui>, group: &gtk::Box) {
                 let invitations = column(12);
                 group2.append(&invitations);
                 invitations_part(&ui2, &invitations);
+                let requests = column(8);
+                requests.set_widget_name("admin:requests");
+                group2.append(&requests);
+                requests_part(&ui2, &requests);
             }
             let (ui3, group3) = (ui2.clone(), group2.clone());
             choice.connect_selected_notify(move |d| {
@@ -478,6 +482,101 @@ fn fill_registration(ui: &Rc<Ui>, group: &gtk::Box) {
                     },
                 );
             });
+        },
+    );
+}
+
+/// Where requests for an invitation go (the sign-in screen's "Request an
+/// invitation", api.md §5.5); empty is off. Not shown by a server without it.
+fn requests_part(ui: &Rc<Ui>, root: &gtk::Box) {
+    let root2 = root.clone();
+    let ui2 = ui.clone();
+    ui.rest(
+        |api| {
+            let address = api.invitation_request_address()?;
+            let mail = api.mail().map(|m| m["configured"] == true).unwrap_or(false);
+            Ok(serde_json::json!({ "address": address, "mail": mail }))
+        },
+        move |result| {
+            let answer = match result {
+                Ok(answer) => answer,
+                // An older server without the route: nothing to set.
+                Err(dingen_core::api::ApiError::Refused { status: 404, .. }) => return,
+                Err(e) => {
+                    root2.append(&hint(&admin_error(&e)));
+                    return;
+                }
+            };
+            let saved = Rc::new(RefCell::new(answer["address"].as_str().unwrap_or_default().to_string()));
+            let name = label(tr("Email invitation requests to"), &["field-name"]);
+            name.set_halign(gtk::Align::Start);
+            let address = entry("", gtk::InputPurpose::Email);
+            address.set_widget_name("admin:request-address");
+            address.set_max_length(dingen_core::rest::REQUEST_EMAIL_MAX as i32);
+            address.set_text(&saved.borrow());
+            a11y::labelled_by(&address, &name);
+            root2.append(&name);
+            root2.append(&address);
+            root2.append(&hint(tr(
+                "With an address here, the sign-in screen offers “Request an invitation”. A request is emailed to this address and not kept on the server. Leave it empty to turn this off.",
+            )));
+            if answer["mail"] != true {
+                root2.append(&hint(tr(
+                    "Email is not set up on this server, so the sign-in screen does not offer this yet.",
+                )));
+            }
+            let save = gtk::Button::with_label(tr("Save"));
+            save.add_css_class("button-secondary");
+            save.set_halign(gtk::Align::Start);
+            save.set_widget_name("admin:request-save");
+            save.set_sensitive(false);
+            root2.append(&save);
+            let message = hint("");
+            message.set_visible(false);
+            root2.append(&message);
+            let (s, button) = (saved.clone(), save.clone());
+            address.connect_changed(move |e| button.set_sensitive(e.text().trim() != s.borrow().as_str()));
+            let ui3 = ui2.clone();
+            let button_for_click = save.clone();
+            let commit = move || {
+                let typed = address.text().trim().to_string();
+                save.set_sensitive(false);
+                let (address2, message2, saved2, save2) =
+                    (address.clone(), message.clone(), saved.clone(), save.clone());
+                ui3.rest(
+                    move |api| {
+                        let stored = api.set_invitation_request_address(
+                            Some(typed.as_str()).filter(|t| !t.is_empty()),
+                            crate::i18n::language(),
+                        )?;
+                        Ok(serde_json::json!(stored))
+                    },
+                    move |result| match result {
+                        Ok(stored) => {
+                            let stored = stored.as_str().unwrap_or_default().to_string();
+                            *saved2.borrow_mut() = stored.clone();
+                            address2.set_text(&stored);
+                            let text = if stored.is_empty() {
+                                tr("The sign-in screen no longer offers “Request an invitation”.").to_string()
+                            } else {
+                                tr("Requests are emailed to {email}.").replace("{email}", &stored)
+                            };
+                            say(&message2, Some(&text), false);
+                        }
+                        Err(e) => {
+                            let text = match &e {
+                                dingen_core::api::ApiError::Refused { error, .. } if error == "invalid_body" => {
+                                    tr("That is not an email address.").to_string()
+                                }
+                                e => admin_error(e),
+                            };
+                            say(&message2, Some(&text), true);
+                            save2.set_sensitive(true);
+                        }
+                    },
+                );
+            };
+            button_for_click.connect_clicked(move |_| commit());
         },
     );
 }

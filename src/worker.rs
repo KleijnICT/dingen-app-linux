@@ -46,6 +46,13 @@ pub enum Command {
         email: String,
         language: String,
     },
+    /// Asks the administrator for an invitation (api.md §5.5).
+    RequestInvitation {
+        server: String,
+        email: String,
+        name: String,
+        message: String,
+    },
     Sync,
     /// Local edits: each operation is written against the account as the
     /// ones before it left it. `today` is the user's local date.
@@ -104,6 +111,10 @@ pub enum Event {
     Forgot {
         message: Option<&'static str>,
     },
+    /// The answer to RequestInvitation: `None` when it is on its way.
+    InvitationRequest {
+        message: Option<&'static str>,
+    },
     Account(Box<Account>),
     /// When each task's `when` was set (wall time, milliseconds), for "New in Today".
     WhenSet(std::collections::HashMap<String, u64>),
@@ -142,6 +153,19 @@ fn sign_in_message(error: &ApiError) -> &'static str {
         },
         ApiError::Unreachable(_) => "The server could not be reached.",
         _ => "Signing in failed.",
+    }
+}
+
+/// Why a request for an invitation was not sent, in words (api.md §5.5).
+fn request_message(error: &ApiError) -> &'static str {
+    match error {
+        ApiError::Refused { status: 429, .. } => "Too many requests. Try again in an hour.",
+        ApiError::Refused { status: 404, .. } => "This server does not take requests for an invitation.",
+        ApiError::Refused { error, .. } if error == "mail_failed" => {
+            "The request could not be sent. Try again later."
+        }
+        ApiError::Refused { error, .. } if error == "invalid_body" => "Check the email address.",
+        other => sign_in_message(other),
     }
 }
 
@@ -341,6 +365,14 @@ impl Worker {
         self.send(Event::Forgot { message });
     }
 
+    fn request_invitation(&self, server: String, email: String, name: String, message: String) {
+        let message = match Api::new(&server, None).request_invitation(&email, &name, &message) {
+            Ok(()) => None,
+            Err(error) => Some(request_message(&error)),
+        };
+        self.send(Event::InvitationRequest { message });
+    }
+
     fn rest(&mut self, id: u64, call: RestCall) {
         let Some(api) = self.api.as_ref() else {
             return self.send(Event::Rest {
@@ -464,6 +496,12 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                     email,
                     language,
                 } => worker.forgot(server, email, language),
+                Command::RequestInvitation {
+                    server,
+                    email,
+                    name,
+                    message,
+                } => worker.request_invitation(server, email, name, message),
                 Command::DemoSignIn { server, email } => worker.demo_sign_in(server, email),
                 Command::Sync => {
                     worker.sync_due = None;
@@ -479,7 +517,38 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
 
 #[cfg(test)]
 mod tests {
-    use super::invite_secret;
+    use super::{invite_secret, request_message};
+    use dingen_core::api::ApiError;
+    use serde_json::Value;
+
+    #[test]
+    fn a_refused_request_says_why() {
+        let refused = |status: u16, error: &str| ApiError::Refused {
+            status,
+            error: error.into(),
+            body: Value::Null,
+        };
+        assert_eq!(
+            request_message(&refused(429, "too_many_attempts")),
+            "Too many requests. Try again in an hour."
+        );
+        assert_eq!(
+            request_message(&refused(404, "not_found")),
+            "This server does not take requests for an invitation."
+        );
+        assert_eq!(
+            request_message(&refused(502, "mail_failed")),
+            "The request could not be sent. Try again later."
+        );
+        assert_eq!(
+            request_message(&refused(400, "invalid_body")),
+            "Check the email address."
+        );
+        assert_eq!(
+            request_message(&ApiError::Unreachable("down".into())),
+            "The server could not be reached."
+        );
+    }
 
     #[test]
     fn an_invitation_from_a_link_or_as_it_is() {

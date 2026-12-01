@@ -2,21 +2,8 @@
 //! (api.md §3.2–3.3) and signing out.
 
 use super::super::*;
-use super::{error_text, group, hint};
+use super::{error_text, group, hint, say};
 use serde_json::Value;
-
-/// A line under a form: an error in red, else muted; nothing hides it.
-fn say(label: &gtk::Label, text: Option<&str>, error: bool) {
-    label.set_text(text.unwrap_or_default());
-    label.set_visible(text.is_some());
-    if error {
-        label.add_css_class("signin-error");
-        label.remove_css_class("settings-hint");
-    } else {
-        label.add_css_class("settings-hint");
-        label.remove_css_class("signin-error");
-    }
-}
 
 fn password_entry(name: &str, placeholder: &str) -> gtk::PasswordEntry {
     let entry = gtk::PasswordEntry::new();

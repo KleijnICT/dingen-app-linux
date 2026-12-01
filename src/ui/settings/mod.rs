@@ -34,6 +34,19 @@ pub(super) fn group(title: &str) -> gtk::Box {
 }
 
 /// A line of muted text in a tab.
+/// A line under a form: an error in red, else muted; nothing hides it.
+pub(super) fn say(label: &gtk::Label, text: Option<&str>, error: bool) {
+    label.set_text(text.unwrap_or_default());
+    label.set_visible(text.is_some());
+    if error {
+        label.add_css_class("signin-error");
+        label.remove_css_class("settings-hint");
+    } else {
+        label.add_css_class("settings-hint");
+        label.remove_css_class("signin-error");
+    }
+}
+
 pub(super) fn hint(text: &str) -> gtk::Label {
     let hint = label(text, &["settings-hint"]);
     hint.set_wrap(true);

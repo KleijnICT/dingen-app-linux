@@ -1,0 +1,76 @@
+#!/bin/bash
+# Runs the debug build with a DINGEN_DO script and nothing of the desktop:
+# in a user and network namespace (loopback only, so no other server can be
+# reached), with its own D-Bus, HOME, folders and stand-in keyring, on a
+# Broadway display of its own, against a Dingen server it starts itself on
+# port 8183. windowshot:/sheetshot: steps save into <work>/shots.
+#
+#   dev/headless.sh <run file> <work dir> [plain|demo|mail|mail-refuse] [light|dark] [requests]
+#
+# plain: a server with the account test@example.com ("correct horse
+# battery"); demo: a demo server; mail / mail-refuse: plain, with outgoing
+# mail to a local sink that keeps every mail as a file in <work>/mail, or
+# refuses it. `requests`: registration "invite" and invitation requests
+# mailed to invites@example.com (api.md §5.5). Needs a built Dingen server in
+# DINGEN_SERVER_REPO (default ~/Projects/dingen-app).
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+run_file=$(realpath "$1"); work=$(realpath -m "$2"); kind=${3:-plain}; scheme=${4:-light}; setup=${5:-}
+server_repo=${DINGEN_SERVER_REPO:-$HOME/Projects/dingen-app}
+[ -x "$repo/target/debug/dingen" ] || { echo "build first: cargo build -j2"; exit 1; }
+mkdir -p "$work"
+
+if [ "${DINGEN_IN_NAMESPACE:-}" != 1 ]; then
+  exec unshare -rn env DINGEN_IN_NAMESPACE=1 DINGEN_SERVER_REPO="$server_repo" "$0" "$run_file" "$work" "$kind" "$scheme" "$setup"
+fi
+
+ip link set lo up
+run=$(mktemp -d /tmp/dghl.XXXX)            # short: socket paths have a limit
+pids=()
+stop() {
+  for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+  rm -rf "$run"
+}
+trap stop EXIT
+
+smtp=()
+case "$kind" in
+mail|mail-refuse)
+  refuse=; [ "$kind" = mail-refuse ] && refuse=refuse
+  python3 -I "$repo/dev/screen/smtp-sink.py" 2526 "$work/mail" $refuse >"$work/smtp.log" 2>&1 &
+  pids+=($!)
+  smtp=(SMTP_HOST=127.0.0.1 SMTP_PORT=2526 "SMTP_FROM=Dingen test <dingen@example.com>")
+  sleep 0.5
+  ;;
+esac
+demo=; [ "$kind" = demo ] && demo=1
+data="$work/server"; rm -rf "$data"; mkdir -p "$data"
+(cd "$server_repo/apps/server" && exec env PORT=8183 DATA_DIR="$data" DINGEN_DEMO=$demo "${smtp[@]}" node dist/index.js >"$work/server.log" 2>&1) &
+pids+=($!)
+for _ in $(seq 1 80); do curl -sf localhost:8183/api/health >/dev/null && break; sleep 0.25; done
+api() { curl -sf -H 'content-type: application/json' -b "$work/cookies" -c "$work/cookies" "$@"; }
+if [ -z "$demo" ]; then
+  api -X POST localhost:8183/api/auth/register -d '{"email":"test@example.com","password":"correct horse battery"}' >/dev/null
+fi
+if [ "$setup" = requests ]; then
+  api -X PUT localhost:8183/api/admin/registration -d '{"mode":"invite"}' >/dev/null
+  api -X PUT localhost:8183/api/admin/invitation-request -d '{"address":"invites@example.com","language":"en"}' >/dev/null
+fi
+rm -f "$work/cookies"
+
+XDG_RUNTIME_DIR="$run" gtk4-broadwayd --address 127.0.0.1 --port 18130 :30 >"$work/broadway.log" 2>&1 &
+pids+=($!)
+sleep 1
+
+home="$work/home-$scheme"; rm -rf "$home"
+mkdir -p "$home/config/dingen" "$home/data" "$home/state" "$work/shots"
+printf '{"selfHosted":true,"server":"http://localhost:8183"}\n' > "$home/config/dingen/prefs.json"
+env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
+  XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:30 \
+  ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG="${DINGEN_LANG:-en_US.UTF-8}" \
+  HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
+  XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
+  DINGEN_APP_ID=io.github.kleijnict.Dingen.Test DINGEN_SHOTS="$work/shots" DINGEN_DO="$(cat "$run_file")" \
+  timeout 120 dbus-run-session -- "$repo/target/debug/dingen" >"$work/app.log" 2>&1 || true
+grep "^dev: " "$work/app.log" || true

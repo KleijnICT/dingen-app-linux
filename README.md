@@ -120,6 +120,11 @@ use (the screen links to [how to run one](https://dingen.app/docs/)). The
 second, "Dingen's own server, by invitation", is `https://doe.dingen.app`.
 The app remembers the choice and the address.
 
+On a server that is by invitation and takes requests, "Request an
+invitation" under the sign-in asks its administrator for one (email
+address, and optionally a name and a message); the administrator chooses
+where requests are mailed in Settings → Administration → Registration.
+
 ## Keys
 
 As in the web app, plus a few for the desktop.

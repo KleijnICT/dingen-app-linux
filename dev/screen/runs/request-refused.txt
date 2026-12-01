@@ -1,0 +1,13 @@
+// A request the mail server refuses (dev/headless.sh … mail-refuse light requests).
+resize:1100x820
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#link:request
+wait:600
+fill:#email=cas@example.com
+click:#submit
+wait:3000
+windowshot:request-refused
+quit

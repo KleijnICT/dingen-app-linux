@@ -36,6 +36,8 @@ pub(super) enum Mode {
     SignIn,
     Register,
     Forgot,
+    /// Ask the administrator for an invitation (api.md §5.5).
+    Request,
 }
 
 /// How the sign-in screen hands a command to the worker.
@@ -59,6 +61,8 @@ pub(super) struct SignIn {
     pub(super) email: gtk::Entry,
     pub(super) password: gtk::PasswordEntry,
     password_field: gtk::Box,
+    /// The email address with its label: gone after a request is sent.
+    email_field: gtk::Box,
     invite_revealer: gtk::Revealer,
     invite: gtk::Entry,
     intro: gtk::Label,
@@ -73,6 +77,12 @@ pub(super) struct SignIn {
     forgot_link: gtk::Button,
     register_link: gtk::Button,
     back_link: gtk::Button,
+    /// "Request an invitation", when the server takes requests.
+    request_link: gtk::Button,
+    /// The request's own fields: a name and a message, both optional.
+    request_fields: gtk::Box,
+    request_name: gtk::Entry,
+    request_message: gtk::TextView,
     mode: Cell<Mode>,
     recovery: Cell<bool>,
     /// What the chosen server offers, once it is known.
@@ -108,9 +118,15 @@ impl SignIn {
             Mode::Forgot => {
                 "Enter your email address. If it belongs to an account, you get a link to choose a new password."
             }
+            Mode::Request => {
+                "This server is by invitation only. Ask its administrator for an invitation; if they invite you, you get a link by email."
+            }
         };
         self.intro.set_text(tr(intro));
-        self.password_field.set_visible(mode != Mode::Forgot);
+        self.password_field
+            .set_visible(matches!(mode, Mode::SignIn | Mode::Register));
+        self.email_field.set_visible(true);
+        self.request_fields.set_visible(mode == Mode::Request);
         let invite = mode == Mode::Register
             && status
                 .as_ref()
@@ -120,6 +136,7 @@ impl SignIn {
             Mode::SignIn => "Sign in",
             Mode::Register => "Create account",
             Mode::Forgot => "Send link",
+            Mode::Request => "Send request",
         }));
         self.submit.set_visible(true);
         self.submit.set_sensitive(true);
@@ -129,13 +146,16 @@ impl SignIn {
         self.forgot_link
             .set_visible(mode == Mode::SignIn && status.as_ref().is_some_and(|s| s.password_reset));
         self.register_link
-            .set_visible(mode != Mode::Forgot && can_register && !first);
+            .set_visible(matches!(mode, Mode::SignIn | Mode::Register) && can_register && !first);
+        self.request_link
+            .set_visible(mode == Mode::SignIn && status.as_ref().is_some_and(|s| s.invitation_request));
         self.register_link.set_label(tr(if mode == Mode::SignIn {
             "No account yet? Register"
         } else {
             "Already have an account? Sign in"
         }));
-        self.back_link.set_visible(mode == Mode::Forgot);
+        self.back_link
+            .set_visible(matches!(mode, Mode::Forgot | Mode::Request));
         self.demo_box
             .set_visible(mode == Mode::SignIn && !self.demo.borrow().is_empty());
         show_error(&self.error, None);
@@ -216,6 +236,28 @@ impl SignIn {
         }
     }
 
+    /// The answer to a request for an invitation: one confirmation that
+    /// promises nothing and the way back, or why it was not sent.
+    pub(super) fn show_request(&self, message: Option<&'static str>) {
+        self.submit.set_sensitive(true);
+        match message {
+            Some(message) => show_error(&self.error, Some(message)),
+            None => {
+                let email = self.email.text().trim().to_string();
+                self.notice.set_text(
+                    &tr("Your request is on its way to the administrator of this server. If they invite you, you get a link at {email}.")
+                        .replace("{email}", &email),
+                );
+                self.notice.set_visible(true);
+                self.submit.set_visible(false);
+                self.email_field.set_visible(false);
+                self.request_fields.set_visible(false);
+                self.request_name.set_text("");
+                self.request_message.buffer().set_text("");
+            }
+        }
+    }
+
     fn set_recovery(&self, on: bool) {
         self.recovery.set(on);
         self.code_intro.set_text(tr(if on {
@@ -291,7 +333,8 @@ impl SignIn {
             };
             let (email, password) = (s.email.text().trim().to_string(), s.password.text().to_string());
             let mode = s.mode.get();
-            if email.is_empty() || (mode != Mode::Forgot && password.is_empty()) {
+            let needs_password = matches!(mode, Mode::SignIn | Mode::Register);
+            if email.is_empty() || (needs_password && password.is_empty()) {
                 return;
             }
             prefs::set("selfHosted", self_hosted.into());
@@ -317,6 +360,17 @@ impl SignIn {
                     email,
                     language: crate::i18n::language().into(),
                 },
+                Mode::Request => {
+                    let buffer = s.request_message.buffer();
+                    Command::RequestInvitation {
+                        server,
+                        email,
+                        name: s.request_name.text().to_string(),
+                        message: buffer
+                            .text(&buffer.start_iter(), &buffer.end_iter(), false)
+                            .to_string(),
+                    }
+                }
             });
         };
         let on_submit = submit.clone();
@@ -330,12 +384,18 @@ impl SignIn {
             next.grab_focus();
         });
         let (s, on_submit) = (self.clone(), submit.clone());
-        self.email.connect_activate(move |_| {
-            if s.mode.get() == Mode::Forgot {
-                on_submit();
-            } else {
+        self.email.connect_activate(move |_| match s.mode.get() {
+            Mode::Forgot => on_submit(),
+            Mode::Request => {
+                s.request_name.grab_focus();
+            }
+            _ => {
                 s.password.grab_focus();
             }
+        });
+        let next = self.request_message.clone();
+        self.request_name.connect_activate(move |_| {
+            next.grab_focus();
         });
 
         // What the server offers, asked again when another one is chosen.
@@ -347,7 +407,10 @@ impl SignIn {
                     send(Command::Status { server });
                 }
                 let mode = s.mode.get();
-                s.set_mode(if mode == Mode::Forgot { Mode::SignIn } else { mode });
+                s.set_mode(match mode {
+                    Mode::Forgot | Mode::Request => Mode::SignIn,
+                    mode => mode,
+                });
             }
         };
         let (s, on_toggle) = (self.clone(), ask.clone());
@@ -367,6 +430,11 @@ impl SignIn {
         let s = self.clone();
         self.forgot_link.connect_clicked(move |_| {
             s.set_mode(Mode::Forgot);
+            s.email.grab_focus();
+        });
+        let s = self.clone();
+        self.request_link.connect_clicked(move |_| {
+            s.set_mode(Mode::Request);
             s.email.grab_focus();
         });
         let s = self.clone();
@@ -399,6 +467,18 @@ impl SignIn {
         self.verify.connect_clicked(move |_| on_verify());
         self.code.connect_activate(move |_| verify());
     }
+}
+
+/// Keeps the text of a view within `max` characters (a paste is cut off).
+fn keep_within(view: &gtk::TextView, max: usize) {
+    view.buffer().connect_changed(move |buffer| {
+        let text = buffer.text(&buffer.start_iter(), &buffer.end_iter(), false);
+        if text.chars().count() > max {
+            let mut start = buffer.iter_at_offset(max as i32);
+            let mut end = buffer.end_iter();
+            buffer.delete(&mut start, &mut end);
+        }
+    });
 }
 
 fn link(text: &str, name: &str) -> gtk::Button {
@@ -445,6 +525,7 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     let email = entry("", gtk::InputPurpose::Email);
     server.set_widget_name("server");
     email.set_widget_name("email");
+    email.set_max_length(dingen_core::rest::REQUEST_EMAIL_MAX as i32);
     let password = gtk::PasswordEntry::new();
     password.set_widget_name("password");
     password.set_show_peek_icon(true);
@@ -502,8 +583,26 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
         .build();
     password_form.append(&choice);
     password_form.append(&server_revealer);
-    password_form.append(&field(tr("Email address"), email.upcast_ref()));
+    let email_field = field(tr("Email address"), email.upcast_ref());
+    password_form.append(&email_field);
     password_form.append(&password_field);
+    // The request's fields: a name on one line and a message on several,
+    // within the server's limits (api.md §5.5).
+    let request_name = entry("", gtk::InputPurpose::Name);
+    request_name.set_widget_name("request-name");
+    request_name.set_max_length(dingen_core::rest::REQUEST_NAME_MAX as i32);
+    let request_message = gtk::TextView::new();
+    request_message.set_widget_name("request-message");
+    request_message.set_wrap_mode(gtk::WrapMode::WordChar);
+    request_message.add_css_class("request-message");
+    request_message.set_height_request(88);
+    request_message.set_accepts_tab(false);
+    keep_within(&request_message, dingen_core::rest::REQUEST_MESSAGE_MAX);
+    let request_fields = column(12);
+    request_fields.append(&field(tr("Name (optional)"), request_name.upcast_ref()));
+    request_fields.append(&field(tr("Message (optional)"), request_message.upcast_ref()));
+    request_fields.set_visible(false);
+    password_form.append(&request_fields);
     password_form.append(&invite_revealer);
     password_form.append(&error);
     password_form.append(&notice);
@@ -511,10 +610,13 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     let forgot_link = link(tr("Forgot password?"), "link:forgot");
     let register_link = link(tr("No account yet? Register"), "link:register");
     let back_link = link(tr("Back to sign in"), "link:back");
+    let request_link = link(tr("Request an invitation"), "link:request");
+    request_link.set_visible(false);
     forgot_link.set_visible(false);
     register_link.set_visible(false);
     back_link.set_visible(false);
     password_form.append(&forgot_link);
+    password_form.append(&request_link);
     password_form.append(&register_link);
     password_form.append(&back_link);
     let demo_box = column(8);
@@ -567,6 +669,7 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
             email,
             password,
             password_field,
+            email_field,
             invite_revealer,
             invite,
             intro,
@@ -581,6 +684,10 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
             forgot_link,
             register_link,
             back_link,
+            request_link,
+            request_fields,
+            request_name,
+            request_message,
             mode: Cell::new(Mode::SignIn),
             recovery: Cell::new(false),
             status: RefCell::new(None),

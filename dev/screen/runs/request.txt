@@ -1,0 +1,20 @@
+// Request an invitation (dev/headless.sh … mail light requests).
+resize:1100x820
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+windowshot:request-link
+click:#link:request
+wait:600
+windowshot:request-form
+fill:#email= cas@example.com 
+fill:#request-name= Cas de Vries
+fill:#request-message= I am your neighbour, the one with the dog. 
+click:#submit
+wait:3000
+windowshot:request-sent
+click:#link:back
+wait:600
+windowshot:request-back
+quit

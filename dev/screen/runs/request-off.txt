@@ -1,0 +1,8 @@
+// A server that takes no requests shows no link (dev/headless.sh … mail light).
+resize:1100x820
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+windowshot:request-off
+quit

@@ -293,6 +293,16 @@ entry.field {
   padding: 0 10px;
 }
 entry.field:focus-within { border-color: @dg_accent; }
+/* A field of several lines, as the entries (the message of a request). */
+textview.request-message {
+  background: @dg_surface;
+  color: @dg_fg;
+  border: 1px solid @dg_line;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+textview.request-message > text { background: transparent; color: @dg_fg; }
+textview.request-message:focus-within { border-color: @dg_accent; }
 
 /* --- Sheets --- */
 popover.sheet > contents {

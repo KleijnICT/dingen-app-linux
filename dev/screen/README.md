@@ -64,6 +64,23 @@ Screenshots land in `$DINGEN_SCREEN_DIR/shots`; never commit them.
 | `theme-switch.txt` | a theme copy, replaced while it runs | The theme following live |
 | `a11y.txt` | | Every screen and sheet: controls without a name for screen readers (`dev: a11y` lines) |
 
+## Without the desktop
+
+`dev/headless.sh <run file> <work dir> [plain|demo|mail|mail-refuse] [light|dark] [requests]`
+runs a script with nothing of the desktop: in a namespace without network,
+on a Broadway display of its own, against a server it starts on 8183 (with
+`mail`, outgoing mail goes to `smtp-sink.py`, which keeps each mail as a file
+in `<work dir>/mail` and delivers nothing; `mail-refuse` refuses every mail).
+Use `windowshot:` there instead of `shot:`. `server.sh up mail` does the same
+for a server on the desktop's loopback (the sink listens on 127.0.0.1:2526).
+
+| Run | With | Shows |
+| --- | --- | --- |
+| `request.txt` | `mail light requests` | Request an invitation: link, form, confirmation, back |
+| `request-refused.txt` | `mail-refuse light requests` | The mail server refused: its message |
+| `request-off.txt` | `mail light` | No link when the server takes no requests |
+| `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
+
 The portal's file dialogs cannot be driven by a script; `DINGEN_EXPORT_FILE`
 and `DINGEN_IMPORT_FILE` (debug builds) stand in for their answer. Dragging
 with a real pointer and a real desktop notification still need a person.

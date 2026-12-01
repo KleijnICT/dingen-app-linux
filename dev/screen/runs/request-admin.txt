@@ -1,0 +1,25 @@
+// Administration: where requests go (dev/headless.sh … mail light requests).
+resize:1100x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:5000
+action:win.settings
+wait:1000
+click:#settings:admin
+wait:2500
+scrollend:
+wait:500
+windowshot:admin-requests
+fill:#admin:request-address=not an address
+click:#admin:request-save
+wait:1500
+windowshot:admin-requests-invalid
+fill:#admin:request-address=
+click:#admin:request-save
+wait:1500
+windowshot:admin-requests-off
+quit

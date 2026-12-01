@@ -222,6 +222,7 @@ impl Ui {
             }
             Event::ServerStatus { server, status, demo } => self.signin.show_status(&server, status, demo),
             Event::Forgot { message } => self.signin.show_forgot(message),
+            Event::InvitationRequest { message } => self.signin.show_request(message),
             Event::SignedIn { session, notice } => {
                 self.signin.password.set_text("");
                 *self.session.borrow_mut() = Some(session);
