@@ -13,8 +13,9 @@ offline, and syncs when it can.
 > in here with its address. There is no public hosted service yet; Dingen's
 > own server is by invitation only.
 
-Install it from the [releases page](#installing) (x86_64), from the AUR as
-`dingen-bin` once it is published there, or [build it](#building).
+Install it from the [releases page](#installing) (x86_64), on Arch and
+Omarchy [as a pacman package](#arch-and-omarchy-a-pacman-package), or
+[build it](#building).
 
 Status: version 1.0.0-beta.5 (`CHANGELOG.md`). It does everything of the
 web app 1.0.0-beta.4 that applies to a desktop client (`PARITY.md`, Linux column):
@@ -76,6 +77,24 @@ dingen-$v-x86_64-linux/install.sh   # into ~/.local, with a launcher entry
 To update, do the same with the newer archive; `install.sh --remove` takes
 Dingen away again (your data stays). On other processors (such as Apple
 Silicon under Asahi), build it yourself.
+
+### Arch and Omarchy: a pacman package
+
+The package `dingen-bin` installs the same release archive through pacman,
+so it is updated and removed like any other package. It is not on the AUR
+yet (the AUR does not take new accounts at the moment); until it is, build
+it from this repository:
+
+```sh
+git clone https://github.com/KleijnICT/dingen-app-linux.git
+cd dingen-app-linux/packaging/aur/dingen-bin
+makepkg -si      # downloads the release, checks its SHA-256, installs with pacman
+```
+
+To update, `git pull` in the clone and run `makepkg -si` again; remove it
+with `sudo pacman -R dingen-bin` (your data stays). The `PKGBUILD` always
+names the latest release. Use either this package or `install.sh`, not
+both.
 
 ## Building
 
