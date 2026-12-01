@@ -15,7 +15,7 @@ provides=('dingen')
 conflicts=('dingen')
 options=('!strip' '!debug')
 source=("https://github.com/KleijnICT/dingen-app-linux/releases/download/v${_relver}/dingen-${_relver}-x86_64-linux.tar.gz")
-sha256sums=('set-by-update.sh-after-the-release')
+sha256sums=('823f137c61dc34ca5bd5c236348e9e3d5967f130b3176d4597b0c14876558245')
 
 package() {
   cd "dingen-${_relver}-x86_64-linux"
