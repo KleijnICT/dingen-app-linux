@@ -15,20 +15,24 @@ of it with a real pointer and keyboard yet.
 
 The test build (`io.github.kleijnict.Dingen.Test`, own folders and stand-in
 keyring, own server on 8183) ran on Martien's Hyprland desktop through
-hypruse, on agent workspace 99. The session was locked the whole time, so
-hypruse refused every click, key and screenshot (also of the test window);
-it could read the accessibility tree and the desktop. Signing in was done by
-writing the test app's own session, not through the form. What it showed:
+hypruse, on agent workspace 99, twice: first with the session locked (only
+the accessibility tree could be read), then unlocked. hypruse does not type
+into a window with a password field without a person, so the test app was
+signed in by writing its own session file. On a workspace nobody sees GTK
+stops drawing: dialogs and popovers do not open there, and showing the
+window would need a workspace switch or Martien's workspace.
 
 | What | Result |
 | --- | --- |
-| A6.2: a reminder's notification on the real desktop | **Seen** by Omarchy's notification service: title "Reminder test", text "Reminder · 16:41", from the test app, shown 8 s. Its buttons (Open, Mark as done) are not recorded there and could not be pressed. |
-| Sync, protocol.md §8.8, window on a workspace nobody sees | **Measured**: a change made on the server was in the app's replica after 2, 15, 8 and 8 s. Hyprland does not mark such a window as suspended, so the app syncs every 15 s there (not once a minute). |
-| A2.2: the count beside Review | **Seen** in the real accessibility tree ("Review 2"). |
-| Screen-reader names | **Seen** in the real accessibility tree: every control of the sign-in screen and of the main window has its name (the task rows' titles are not listed by hypruse). |
-| Export and import through the real file dialog; the When picker; the sound; dark and Dutch | **Not possible**: they need clicks or screenshots, refused while the session is locked. |
+| A6.2: a reminder's notification | **Seen**: a real `Notify` to the desktop's notification service (watched with `dbus-monitor`, Dingen only): "Reminder test", "Reminder · 18:08", the test app's desktop entry, actions default (open) and "Mark as done". |
+| A6.3: Mark as done from the notification, without the sound | **Seen**, except the click itself: the very action the button sends (`app.complete-task::<id>`) completed the task on the server and opened no audio stream. The button in the popup was not clicked (the notification deck is not a window; the pointer is refused). |
+| The completion sound | **Seen** as a real PipeWire stream when a task is checked off (application Dingen, "Task completed", the file, role Notification = libcanberra's event role); none on reopening (Logbook → Completed); a silent Music stream played on at volume 1.0 beside it (not ducked, not paused). Nobody heard it. |
+| Sync, protocol.md §8.8, window on a workspace nobody sees | **Measured**: a server change was in the app after 2, 15, 8 and 8 s. Hyprland does not mark the window as suspended, so the 15 s rate applies there. |
+| A2.2 and the screen-reader names | **Seen** in the real accessibility tree ("Review 2"; every control named, also in Dutch). |
+| Dark and Dutch | **Seen** on the first screen (Today, sidebar): Martien's dark Omarchy theme (read only) and Dutch. **Fixed**: the date under Vandaag was English on a system with only an English locale; dates are now written in the app's language ("woensdag 2 december"). |
+| Export and import through the real file dialog; the When picker (also for a selection) | **Not possible this way**: dialogs and popovers do not open while the window is on a workspace nobody sees. |
 
-
+## Never seen on a real screen
 
 ### Only seen on Broadway (drawn by GTK, driven by a script)
 
@@ -62,7 +66,7 @@ writing the test app's own session, not through the form. What it showed:
 | A3.20 | Drag to reorder; drag between Today's list and This Evening; onto a sidebar list, project or area | Drag a task into This Evening and back; drag an Inbox task onto a project: it moves, and nothing stays dimmed. |
 | A4.10 | Reorder projects and areas in the sidebar by drag | Drag a project above another one in the sidebar: the order stays after a restart. |
 | A6.2 | A notification at a reminder, also with the window closed | Give a task a reminder two minutes ahead, close the window: the notification comes. |
-| A6.3 | Open the task from the notification; Mark as done from it | Click the notification: the task opens; Mark as done: it is completed, without the completion sound. |
+| A6.3 | Open the task from the notification; Mark as done from it (its action was seen working, not the click) | Click the notification: the task opens; Mark as done: it is completed, without the completion sound. |
 | B7.2 | Install from the release archive; the AUR package | `install.sh` from the release; on Arch `makepkg -si` in `packaging/aur/dingen-bin`; both start from the launcher. |
 
 ## Known faults
