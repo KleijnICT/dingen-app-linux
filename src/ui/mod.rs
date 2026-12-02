@@ -616,6 +616,21 @@ pub fn task_of_link(uri: &str) -> Option<String> {
     dingen_core::ids::is_ulid(id).then(|| id.to_string())
 }
 
+/// Can the window be seen: open, not minimized, and not on a workspace
+/// nobody looks at (the compositor marks it suspended)?
+fn window_seen(window: &impl IsA<gtk::Window>) -> bool {
+    let window = window.as_ref();
+    if !window.is_visible() {
+        return false;
+    }
+    let state = window
+        .surface()
+        .and_downcast::<gtk::gdk::Toplevel>()
+        .map(|t| t.state())
+        .unwrap_or(gtk::gdk::ToplevelState::empty());
+    !state.intersects(gtk::gdk::ToplevelState::MINIMIZED | gtk::gdk::ToplevelState::SUSPENDED)
+}
+
 /// Builds the window and starts the worker.
 /// `show`: present the window now; without it (started at login with
 /// `--background`) Dingen runs hidden until it is opened.
@@ -983,21 +998,25 @@ pub fn build(app: &adw::Application, show: bool) {
         }
     });
 
-    // Sync like the web app: every 15 seconds while the window is in use, and
-    // when it gets the focus back. A new day redraws the lists.
+    // When to sync (protocol.md §8.8, `sync_timing`): every 15 seconds while
+    // the window is visible, each minute while it is hidden (for reminders),
+    // when it gets the focus or becomes visible again, and when the network
+    // comes back. A new day redraws the lists.
     let (handle, watched) = (ui.clone(), window.clone());
-    // In the background (window closed) a sync every minute keeps the
-    // replica and its reminders current.
     let ticks = Cell::new(0u32);
-    glib::timeout_add_seconds_local(15, move || {
+    let was_visible = Rc::new(Cell::new(window_seen(&window)));
+    let seen = was_visible.clone();
+    glib::timeout_add_seconds_local(crate::sync_timing::TICK_SECONDS, move || {
         ticks.set(ticks.get().wrapping_add(1));
-        let hidden = !watched.is_visible();
-        if handle.session.borrow().is_some()
-            && (watched.is_active() || (hidden && ticks.get().is_multiple_of(4)))
-        {
+        let visible = window_seen(&watched);
+        let signed_in = handle.session.borrow().is_some();
+        // Hidden to visible without a focus change (a workspace switched to):
+        // at once rather than at the next tick.
+        let back = crate::sync_timing::became_visible(seen.replace(visible), visible);
+        if signed_in && (back || crate::sync_timing::on_tick(visible, ticks.get())) {
             handle.send(Command::Sync);
         }
-        if *handle.drawn_on.borrow() != today() && handle.session.borrow().is_some() {
+        if *handle.drawn_on.borrow() != today() && signed_in {
             handle.render();
             handle.fetch_calendar(true);
         }
@@ -1010,6 +1029,28 @@ pub fn build(app: &adw::Application, show: bool) {
             handle.send(Command::Sync);
             handle.fetch_calendar(true);
             handle.load_me();
+        }
+    });
+    // Shown again from the background.
+    let (handle, seen) = (ui.clone(), was_visible.clone());
+    window.connect_visible_notify(move |window| {
+        let visible = window_seen(window);
+        if crate::sync_timing::became_visible(seen.replace(visible), visible)
+            && handle.session.borrow().is_some()
+        {
+            handle.send(Command::Sync);
+        }
+    });
+    // Back online.
+    let monitor = gio::NetworkMonitor::default();
+    let online = Cell::new(monitor.is_network_available());
+    let handle = ui.clone();
+    monitor.connect_network_changed(move |_, available| {
+        if crate::sync_timing::came_online(online.replace(available), available)
+            && handle.session.borrow().is_some()
+        {
+            handle.send(Command::Sync);
+            handle.fetch_calendar(true);
         }
     });
 

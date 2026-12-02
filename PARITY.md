@@ -55,7 +55,7 @@ everywhere below unless a row says otherwise.
 | Selecting several    | Click, Shift-click, Ctrl-click, Shift+arrows                                                         | Long press starts a selection, taps add (web: `longPress.ts`)              |
 | Drag and drop        | Pointer drag (GTK `DragSource`/`DropTarget`)                                                         | Long-press drag in lists; dropping on a list via a Move sheet instead      |
 | Actions              | Header buttons, `…` menus, context menu on right click, keys                                         | Bottom toolbar, bottom sheets (web: `Menu.tsx` sheets below 720px)         |
-| Sync triggers        | Start, window activation, every 15 s while the window is active, `Ctrl+R`/`F5`                       | Start, coming to the foreground, pull to refresh                           |
+| Sync triggers        | Start, focus, every 15 s while the window is visible, becoming visible, back online, `Ctrl+R`/`F5` (§8.8) | Start, coming to the foreground, pull to refresh                           |
 | Session token        | System keyring via `secret-tool` (libsecret)                                                         | Encrypted with an Android Keystore key                                     |
 | Notifications        | Desktop notifications (portal or libnotify); the app must be running (see A6)                        | `AlarmManager` exact alarms + `POST_NOTIFICATIONS`; fire with the app closed |
 | Files (export, import) | `GtkFileDialog`                                                                                    | Storage Access Framework (`ACTION_CREATE_DOCUMENT` / `OPEN_DOCUMENT`)      |

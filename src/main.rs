@@ -14,6 +14,7 @@ mod prefs;
 mod reminders;
 mod session;
 mod sound;
+mod sync_timing;
 mod theme;
 mod ui;
 mod worker;
