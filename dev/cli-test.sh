@@ -101,6 +101,13 @@ echo "== running: a dingen:// link still opens the task"; d "dingen://task/$id"
 echo "== running: a plain second start"; d
 sleep 1
 kill "$app" 2>/dev/null; wait "$app" 2>/dev/null
+echo "== shortcut: no Hyprland config, then a stand-in one (own XDG_CONFIG_HOME)"
+d shortcut "SUPER + CTRL + ALT + SPACE"
+mkdir -p "$XDG_CONFIG_HOME/hypr"; printf -- '-- test\n' > "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+d shortcut "SUPER + CTRL + ALT + SPACE"
+tail -n1 "$XDG_CONFIG_HOME/hypr/dingen.lua"; tail -c 120 "$XDG_CONFIG_HOME/hypr/hyprland.lua"
+d shortcut off
+cat "$XDG_CONFIG_HOME/hypr/hyprland.lua"; ls "$XDG_CONFIG_HOME/hypr"
 echo "== signed out"
 mv "$XDG_CONFIG_HOME/dingen/session.json" "$XDG_CONFIG_HOME/dingen/session.json.off"
 d today --json

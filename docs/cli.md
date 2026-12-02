@@ -13,6 +13,7 @@ dingen open today            # the same
 dingen open task <task id>   # bring up the window on that task
 dingen add [--when …] [--notes …] [--] <title>   # a new task, as quick capture
 dingen capture               # the quick-entry drawer
+dingen shortcut "SUPER + CTRL + ALT + SPACE"   # its Hyprland shortcut (or: off)
 ```
 
 ## How it works
@@ -114,7 +115,7 @@ without it, so ignore what you do not know.
 | `tasks[].checklist` | `{done, total}`, or `null` without a checklist. |
 | `tasks[].reminder` | The time (`HH:MM`) of a reminder today, or `null`. |
 | `tasks[].repeats` | An instance of a repeating task. |
-| `commands` | The commands this build knows: `today`, `complete`, `reopen`, `open`, `add`, `capture`. Missing in builds before `add`. |
+| `commands` | The commands this build knows: `today`, `complete`, `reopen`, `open`, `add`, `capture`, `shortcut`. Missing in builds before `add`. |
 
 ## `dingen complete <id>` and `dingen reopen <id>`
 
@@ -180,3 +181,17 @@ Opens the quick-entry drawer and answers `{"version":1,"ok":true}`.
   empty title, closes it.
 - The setting "Quick entry" in Settings > General binds it to keys on
   Hyprland.
+
+## `dingen shortcut`
+
+```sh
+dingen shortcut "SUPER + CTRL + ALT + SPACE"
+dingen shortcut off
+```
+
+Does what the "Quick entry" button in Settings > General does, with the same
+code (README, "Quick entry"). It writes `hypr/dingen.lua` and the one
+marked line that loads it, or removes both. It answers
+`{"version":1,"ok":true,"shortcut":"…","file":"…","config":"…"}`. When it
+cannot, it answers `{"version":1,"error":"taken|no-hyprland|invalid|rejected|io","detail":…}`
+with exit 1. `taken` names the bind that already has the keys.

@@ -38,10 +38,15 @@ pub enum Command {
     Add(NewTask),
     /// The quick-entry drawer.
     Capture,
+    /// The quick-entry shortcut, as the button in Settings sets it (`None`:
+    /// off).
+    Shortcut(Option<String>),
 }
 
 /// The commands this build knows, for `today --json` (`commands`).
-pub const COMMANDS: [&str; 6] = ["today", "complete", "reopen", "open", "add", "capture"];
+pub const COMMANDS: [&str; 7] = [
+    "today", "complete", "reopen", "open", "add", "capture", "shortcut",
+];
 
 /// What `dingen add` makes.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,7 +114,7 @@ pub fn one_line(title: &str) -> Option<String> {
 pub const USAGE: &str =
     "usage: dingen today --json | dingen complete <id> | dingen reopen <id> | dingen open [today | task <id>]
        dingen add [--when today|evening|anytime|someday|YYYY-MM-DD] [--notes <text>] [--] <title>
-       dingen capture";
+       dingen capture | dingen shortcut \"SUPER + CTRL + ALT + SPACE\" | dingen shortcut off";
 
 fn parse_add(words: &[&str]) -> Result<Command, &'static str> {
     let mut when = AddWhen::Inbox;
@@ -171,6 +176,11 @@ pub fn parse(args: &[String]) -> Option<Result<Command, &'static str>> {
         ["add", rest @ ..] => parse_add(rest),
         ["capture"] => Ok(Command::Capture),
         ["capture", ..] => Err(USAGE),
+        ["shortcut", "off"] => Ok(Command::Shortcut(None)),
+        ["shortcut", keys] if crate::shortcut::parse(keys).is_some() => {
+            Ok(Command::Shortcut(Some(keys.to_string())))
+        }
+        ["shortcut", ..] => Err(USAGE),
         _ => return None,
     })
 }
@@ -449,12 +459,54 @@ pub fn run(app: &adw::Application, command: Command, out: &dyn Fn(&str)) -> i32 
         Command::Complete(id) => toggle(&id, true, &print),
         Command::Reopen(id) => toggle(&id, false, &print),
         Command::Add(task) => add(&task, &print),
+        Command::Shortcut(keys) => {
+            let app_id = gio::prelude::ApplicationExt::application_id(app)
+                .map(|id| id.to_string())
+                .unwrap_or_default();
+            shortcut(crate::shortcut::apply(keys.as_deref(), &app_id), &print)
+        }
         Command::Capture => {
             crate::ui::capture::show(app);
             print(&json!({ "version": FORMAT_VERSION, "ok": true }));
             EXIT_OK
         }
     }
+}
+
+/// The answer of `dingen shortcut`: what was written where, or why not.
+fn shortcut(
+    result: Result<crate::shortcut::Applied, crate::shortcut::Refused>,
+    print: &dyn Fn(&Value),
+) -> i32 {
+    use crate::shortcut::{Applied, Refused};
+    let path = |p: &std::path::Path| p.to_string_lossy().into_owned();
+    let (answer, code) = match result {
+        Ok(Applied::Set { file, config }) => (
+            json!({ "version": FORMAT_VERSION, "ok": true, "shortcut": crate::shortcut::current(),
+                    "file": path(&file), "config": path(&config) }),
+            EXIT_OK,
+        ),
+        Ok(Applied::Removed { config }) => (
+            json!({ "version": FORMAT_VERSION, "ok": true, "shortcut": null,
+                    "config": config.as_deref().map(path) }),
+            EXIT_OK,
+        ),
+        Err(refused) => {
+            let (error, detail) = match refused {
+                Refused::NoHyprland => ("no-hyprland", None),
+                Refused::Taken(by) => ("taken", Some(by)),
+                Refused::Invalid => ("invalid", None),
+                Refused::Rejected(e) => ("rejected", Some(e)),
+                Refused::Io(e) => ("io", Some(e)),
+            };
+            (
+                json!({ "version": FORMAT_VERSION, "error": error, "detail": detail }),
+                EXIT_FAILED,
+            )
+        }
+    };
+    print(&answer);
+    code
 }
 
 fn add(task: &NewTask, print: &dyn Fn(&Value)) -> i32 {
@@ -641,6 +693,12 @@ mod tests {
         assert_eq!(p(&["add", "-x", "a"]), Some(Err(USAGE)));
         assert_eq!(p(&["add", "--", "a", "b"]), Some(Err(USAGE)));
         assert_eq!(p(&["capture"]), Some(Ok(Command::Capture)));
+        assert_eq!(
+            p(&["shortcut", "SUPER + CTRL + ALT + SPACE"]),
+            Some(Ok(Command::Shortcut(Some("SUPER + CTRL + ALT + SPACE".into()))))
+        );
+        assert_eq!(p(&["shortcut", "off"]), Some(Ok(Command::Shortcut(None))));
+        assert_eq!(p(&["shortcut", "SPACE"]), Some(Err(USAGE)));
         // Not commands: a plain start, the autostart, a link.
         assert_eq!(p(&[]), None);
         assert_eq!(p(&["--background"]), None);
