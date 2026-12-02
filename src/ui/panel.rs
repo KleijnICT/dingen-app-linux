@@ -943,10 +943,8 @@ impl Ui {
             let days = chip_row();
             // Monday first, as the calendar on the wall; 2026-11-01 is a Sunday.
             for day in [1, 2, 3, 4, 5, 6, 0] {
-                let name = local_date(&format!("2026-11-{:02}", 1 + day))
-                    .and_then(|d| d.format("%a").ok())
-                    .map(String::from)
-                    .unwrap_or_default();
+                // 0 is Sunday; the names are Monday first.
+                let name = crate::i18n::day_name((day as usize + 6) % 7, true).to_string();
                 let button = chip(&name, chosen.contains(&day), true);
                 button.set_widget_name(&format!("repeat:day:{day}"));
                 let (s, chosen) = (set.clone(), chosen.clone());

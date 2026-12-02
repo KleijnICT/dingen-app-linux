@@ -27,15 +27,25 @@ pub(super) fn date_words(date: &str, today: &str) -> String {
         Some(-1) => return tr("Yesterday").to_string(),
         _ => {}
     }
-    let format = if date.get(0..4) == today.get(0..4) {
-        "%A %-d %B"
-    } else {
-        "%A %-d %B %Y"
-    };
+    let year = date.get(0..4) != today.get(0..4);
     local_date(date)
-        .and_then(|d| d.format(format).ok())
-        .map(String::from)
+        .map(|d| written_date(&d, Some(false), false, year))
         .unwrap_or_else(|| date.to_string())
+}
+
+/// A date in the app's language (not the system's locale): the day's name
+/// (`Some(short)`), its number, the month (short or not) and the year.
+pub(super) fn written_date(d: &glib::DateTime, day: Option<bool>, short_month: bool, year: bool) -> String {
+    let mut words = vec![];
+    if let Some(short) = day {
+        words.push(crate::i18n::day_name(d.day_of_week() as usize - 1, short).to_string());
+    }
+    words.push(d.day_of_month().to_string());
+    words.push(crate::i18n::month_name(d.month() as usize - 1, short_month).to_string());
+    if year {
+        words.push(d.year().to_string());
+    }
+    words.join(" ")
 }
 
 pub(super) fn short_date(date: &str, today: &str) -> String {
@@ -45,14 +55,9 @@ pub(super) fn short_date(date: &str, today: &str) -> String {
         Some(-1) => return tr("Yesterday").to_string(),
         _ => {}
     }
-    let format = if date.get(0..4) == today.get(0..4) {
-        "%-d %b"
-    } else {
-        "%-d %b %Y"
-    };
+    let year = date.get(0..4) != today.get(0..4);
     local_date(date)
-        .and_then(|d| d.format(format).ok())
-        .map(String::from)
+        .map(|d| written_date(&d, None, true, year))
         .unwrap_or_else(|| date.to_string())
 }
 
@@ -159,8 +164,7 @@ pub(super) fn describe_repeat(task: &Task) -> Option<String> {
 /// Today's date in full, for under the title of Today.
 pub(super) fn date_words_long(today: &str) -> String {
     local_date(today)
-        .and_then(|d| d.format("%A %-d %B").ok())
-        .map(String::from)
+        .map(|d| written_date(&d, Some(false), false, false))
         .unwrap_or_else(|| today.to_string())
 }
 
@@ -259,4 +263,22 @@ pub(super) fn linkify(view: &gtk::TextView) {
         }
     });
     view.add_controller(click);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_are_written_in_the_app_language() {
+        // English here: Dutch only with the Omarchy language or LANG set to nl.
+        if crate::i18n::language() != "en" {
+            return;
+        }
+        assert_eq!(date_words("2026-11-27", "2026-11-25"), "Friday 27 November");
+        assert_eq!(date_words("2027-01-04", "2026-11-25"), "Monday 4 January 2027");
+        assert_eq!(short_date("2026-12-05", "2026-11-25"), "5 Dec");
+        assert_eq!(date_words_long("2026-12-02"), "Wednesday 2 December");
+        assert_eq!(crate::i18n::day_name(6, true), "Sun");
+    }
 }

@@ -625,6 +625,84 @@ pub fn hour_unit() -> &'static str {
     }
 }
 
+/// Names of days (Monday first) and months, in the app's language. Dates are
+/// written in that language whatever locales the system has (a Dutch app on
+/// a system with only an English locale writes Dutch dates).
+pub fn day_name(monday_based: usize, short: bool) -> &'static str {
+    const EN: [&str; 7] = [
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+    ];
+    const EN_SHORT: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const NL: [&str; 7] = [
+        "maandag",
+        "dinsdag",
+        "woensdag",
+        "donderdag",
+        "vrijdag",
+        "zaterdag",
+        "zondag",
+    ];
+    const NL_SHORT: [&str; 7] = ["ma", "di", "wo", "do", "vr", "za", "zo"];
+    let names = match (dutch(), short) {
+        (true, true) => NL_SHORT,
+        (true, false) => NL,
+        (false, true) => EN_SHORT,
+        (false, false) => EN,
+    };
+    names[monday_based % 7]
+}
+
+/// The name of a month (0 is January), in the app's language.
+pub fn month_name(zero_based: usize, short: bool) -> &'static str {
+    const EN: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    const EN_SHORT: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    const NL: [&str; 12] = [
+        "januari",
+        "februari",
+        "maart",
+        "april",
+        "mei",
+        "juni",
+        "juli",
+        "augustus",
+        "september",
+        "oktober",
+        "november",
+        "december",
+    ];
+    const NL_SHORT: [&str; 12] = [
+        "jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec",
+    ];
+    let names = match (dutch(), short) {
+        (true, true) => NL_SHORT,
+        (true, false) => NL,
+        (false, true) => EN_SHORT,
+        (false, false) => EN,
+    };
+    names[zero_based % 12]
+}
+
 /// The language of the app: `nl` or `en`, for what the server writes (mail).
 pub fn language() -> &'static str {
     if dutch() {

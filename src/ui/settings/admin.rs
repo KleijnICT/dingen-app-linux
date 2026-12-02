@@ -64,8 +64,7 @@ fn admin_error(error: &dingen_core::api::ApiError) -> String {
 pub(super) fn day_text(instant: &str) -> String {
     glib::DateTime::from_iso8601(instant, None)
         .and_then(|t| t.to_local())
-        .and_then(|t| t.format("%-d %b %Y"))
-        .map(String::from)
+        .map(|t| written_date(&t, None, true, true))
         .unwrap_or_else(|_| instant.chars().take(10).collect())
 }
 
