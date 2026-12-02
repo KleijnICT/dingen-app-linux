@@ -42,6 +42,7 @@ pub fn show(app: &adw::Application) {
 }
 
 /// The drawer, while it is open.
+#[cfg(debug_assertions)]
 pub fn open() -> Option<gtk::Window> {
     DRAWER.with(|d| d.borrow().clone())
 }
