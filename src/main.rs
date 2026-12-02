@@ -14,6 +14,7 @@ mod lists;
 mod prefs;
 mod reminders;
 mod session;
+mod shortcut;
 mod sound;
 mod sync_timing;
 mod theme;

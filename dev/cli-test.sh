@@ -75,6 +75,13 @@ echo "== not running: complete $id"; d complete "$id"
 echo "== not running: complete again (nothing to do)"; d complete "$id"
 echo "== not running: reopen"; d reopen "$id"
 echo "== not running: unknown id"; d complete NOPE
+echo "== not running: add to the Inbox, and for This Evening with notes"
+d add -- "Buy milk"
+d add --when evening --notes "two
+lines" -- "-5 kg of flour"
+echo "== not running: add, usage"; d add --when tomorrow -- x; d add -- "   "
+echo "== not running: the evening task is in today, commands listed"
+"$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print([ (t["title"], t["evening"]) for t in j["tasks"] if "flour" in t["title"]], j.get("commands"))'
 echo "== usage"; d today; d complete
 echo "== start the app in the background"
 "$DINGEN" --background >"$WORK/app.log" 2>&1 &
@@ -84,6 +91,11 @@ echo "== running: today --json"
 d today --json | tee "$WORK/today-running.json" | head -c 300; echo
 echo "== running: complete $id"; d complete "$id"
 echo "== running: reopen"; d reopen "$id"
+echo "== running: add"; d add --when today -- "Ring the glazier"
+"$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print("running", j["running"], [(t["id"], t["evening"]) for t in j["tasks"] if "glazier" in t["title"]])'
+echo "== running: capture (the drawer)"; d capture
+sleep 2; "$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print("later", [t["id"] for t in j["tasks"] if "glazier" in t["title"]])'
+sleep 1
 echo "== running: open"; d open
 echo "== running: a dingen:// link still opens the task"; d "dingen://task/$id"
 echo "== running: a plain second start"; d

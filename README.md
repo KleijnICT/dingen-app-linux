@@ -268,11 +268,37 @@ a part of this app.
 
 For other programs, such as the Omarchy bar plugin: `dingen today --json`
 (Today as JSON), `dingen complete <id>` and `dingen reopen <id>` (as the
-checkbox does, with the completion sound when it is on), and `dingen open
-[today | task <id>]`. They use the app's session and replica: a running app
+checkbox does, with the completion sound when it is on), `dingen open
+[today | task <id>]`, `dingen add [--when …] [--notes …] -- <title>` (a new
+task, as quick capture makes it) and `dingen capture` (the quick-entry
+drawer). They use the app's session and replica: a running app
 answers over D-Bus, otherwise the command does it alone. The format, the exit
 codes and how it works are in [`docs/cli.md`](docs/cli.md);
 `dev/cli-test.sh` tries it all against a server of its own.
+
+## Quick entry
+
+`dingen capture` opens a small drawer at the top of the screen, like Things'
+Quick Entry and Omarchy's Quake console. You type a title and press Enter:
+the task goes to the Inbox (or to Today, This Evening or a date you pick)
+and the drawer stays open for the next one. Escape, or Enter on an empty
+title, closes it. It opens in the running app, also when its window is
+closed. When Dingen does not run, Dingen starts in the background for it.
+It writes to the replica, so it works offline.
+
+On Hyprland the app gives the drawer a named window rule (`hyprctl eval`,
+`dingen-quick-entry`) just before it opens: floating, on every workspace,
+centred at the top, sliding down. No layer-shell library is needed. On other
+desktops it is a small centred window.
+
+The shortcut is set in Settings > General ("Quick entry"). Dingen then
+writes `~/.config/hypr/dingen.lua` (or `dingen.conf` for a classic config).
+It adds one marked line at the end of `hyprland.lua` (`hyprland.conf`) that
+loads that file, and reloads Hyprland. It refuses keys that another bind
+already uses. Turning the shortcut off removes the file and the line. The
+suggested keys are Super+Ctrl+Alt+Space, which are free on a stock Omarchy.
+On other desktops, bind `dingen capture` in the desktop's own keyboard
+settings.
 
 ## Where things are kept
 

@@ -11,6 +11,8 @@ dingen reopen <task id>      # open it again, as its checkbox does
 dingen open                  # bring up the window on Today (start it if needed)
 dingen open today            # the same
 dingen open task <task id>   # bring up the window on that task
+dingen add [--when …] [--notes …] [--] <title>   # a new task, as quick capture
+dingen capture               # the quick-entry drawer
 ```
 
 ## How it works
@@ -30,6 +32,10 @@ keyring is a separate application with its own data (`dev/cli-test.sh`).
 
 An older Dingen (before this command line) does not know `today --json`;
 check for a JSON answer with `"version": 1` before using the other commands.
+`commands` in that answer lists the commands of the build; a build without
+it has no `add` or `capture`. Do not call a command that is not listed: an
+older build takes an unknown word as a plain start (it brings up the window
+and exits 0 with nothing on stdout).
 
 ## Exit codes and errors
 
@@ -108,6 +114,7 @@ without it, so ignore what you do not know.
 | `tasks[].checklist` | `{done, total}`, or `null` without a checklist. |
 | `tasks[].reminder` | The time (`HH:MM`) of a reminder today, or `null`. |
 | `tasks[].repeats` | An instance of a repeating task. |
+| `commands` | The commands this build knows: `today`, `complete`, `reopen`, `open`, `add`, `capture`. Missing in builds before `add`. |
 
 ## `dingen complete <id>` and `dingen reopen <id>`
 
@@ -134,3 +141,42 @@ next sync), and `null` when the running app does it.
 
 Brings up the window (and starts the app when it does not run), on Today or
 on one task. Answers `{"version":1,"ok":true}`.
+
+## `dingen add`
+
+```sh
+dingen add [--when today|evening|anytime|someday|inbox|YYYY-MM-DD] [--notes <text>] [--] <title>
+```
+
+A new task, made as quick capture makes it: in the Inbox after its last
+task (the same order key). With `--when` it gets that When as the When
+picker would write it: `today`, `evening` (today, This Evening), `anytime`,
+`someday`, or a date. `--when=…` and `--notes=…` work too. Put `--` before
+a title that may start with `-`.
+
+The title is one line: line breaks and tabs become spaces and the ends are
+trimmed, as the title field does. Dingen sets no length limit. Notes are
+kept as given, line breaks included.
+
+When the app runs, the app writes the task and its worker pushes it.
+Otherwise this command writes it to the replica and syncs for at most
+3 seconds. Offline it stays in the replica and goes with the next sync.
+
+```json
+{"version":1,"ok":true,"id":"01M8…","title":"Buy milk","pushed":true}
+```
+
+`title` is the title as saved. `pushed` works as for `complete`.
+Exit 2 (usage) covers an unknown `--when`, a missing title and a title that
+is empty after trimming. Exit 3 means not signed in. Exit 1 means the
+replica could not be written.
+
+## `dingen capture`
+
+Opens the quick-entry drawer and answers `{"version":1,"ok":true}`.
+
+- When the app does not run, it starts in the background for it.
+- Enter saves the task and keeps the drawer open. Escape, or Enter on an
+  empty title, closes it.
+- The setting "Quick entry" in Settings > General binds it to keys on
+  Hyprland.

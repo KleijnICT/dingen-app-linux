@@ -12,7 +12,8 @@
 //! - `type:text` puts text in the focused field; `focus:#name` gives it,
 //!   `blur` takes it away
 //! - `key:#title=Return` sends a key to the key handlers of a widget, or of
-//!   the window with `key:window=Down` (add `+shift` or `+ctrl` for those)
+//!   the window with `key:window=Down` (add `+shift`, `+ctrl`, `+alt` or
+//!   `+super` for those)
 //! - `action:win.sync` activates an action; `action:win.go=today` with a string
 //! - `drag:row:<id>>sidebar:today` drops what a widget drags on another
 //!   widget (add ` below` to drop on its lower half)
@@ -27,6 +28,8 @@
 //!   `resize:1280x800` sets the window's size first
 //! - `a11y:where` lists every control in the open windows without a name for
 //!   screen readers, and fails when there is one
+//! - `drawer` opens the quick-entry drawer and sends the next steps there;
+//!   `main` sends them to the window again
 //! - `close` closes the window (as the window manager would); `quit` quits
 
 use super::*;
@@ -242,6 +245,8 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 state |= match part {
                     "shift" => gtk::gdk::ModifierType::SHIFT_MASK,
                     "ctrl" => gtk::gdk::ModifierType::CONTROL_MASK,
+                    "alt" => gtk::gdk::ModifierType::ALT_MASK,
+                    "super" => gtk::gdk::ModifierType::SUPER_MASK,
                     _ => gtk::gdk::ModifierType::empty(),
                 };
             }
@@ -431,10 +436,25 @@ pub(super) fn run(window: &adw::ApplicationWindow) {
         .filter(|l| !l.is_empty() && !l.starts_with("//"))
         .map(str::to_string)
         .collect();
-    let window: gtk::Window = window.clone().upcast();
+    let main: gtk::Window = window.clone().upcast();
     glib::spawn_future_local(async move {
         glib::timeout_future(Duration::from_millis(1500)).await;
+        let mut window = main.clone();
         for line in steps {
+            if line == "drawer" || line == "main" {
+                if line == "drawer" {
+                    if let Some(app) = main.application().and_downcast::<adw::Application>() {
+                        capture::show(&app);
+                    }
+                }
+                window = match line.as_str() {
+                    "drawer" => capture::open().unwrap_or_else(|| main.clone()),
+                    _ => main.clone(),
+                };
+                eprintln!("dev: {line}");
+                glib::timeout_future(Duration::from_millis(600)).await;
+                continue;
+            }
             // A window caught between two frames draws nothing: try again a
             // few times before giving up on a screenshot.
             let mut result = step(&window, &line);

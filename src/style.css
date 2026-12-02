@@ -778,3 +778,17 @@ button.demo-account {
 }
 button.demo-account:hover { border-color: @dg_accent; }
 button.demo-account .settings-hint { font-weight: 400; }
+
+/* --- Quick entry (ui/capture.rs) --- */
+.quick-entry-body {
+  padding: 16px;
+}
+entry.quick-entry-title {
+  font-size: 18px;
+  font-weight: 600;
+}
+.quick-entry-saved {
+  font-size: 13px;
+  color: @dg_muted;
+  min-height: 18px;
+}

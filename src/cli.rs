@@ -1,6 +1,7 @@
 //! The command line for other programs, such as the Omarchy bar plugin
 //! (`docs/cli.md`): `dingen today --json`, `dingen complete <id>`,
-//! `dingen reopen <id>`, `dingen open [today | task <id>]`.
+//! `dingen reopen <id>`, `dingen open [today | task <id>]`,
+//! `dingen add [--when …] [--notes …] [--] <title>`, `dingen capture`.
 //!
 //! The app is one GApplication per application id. When it runs (also in
 //! the background) a command goes to THAT process over D-Bus and is answered
@@ -10,7 +11,7 @@
 
 use crate::edit::{self, Op};
 use dingen_core::actions::Action;
-use dingen_core::model::Account;
+use dingen_core::model::{Account, When};
 use dingen_core::today::{self, Event, Span};
 use dingen_core::{misc, views};
 use serde_json::{json, Value};
@@ -33,9 +34,120 @@ pub enum Command {
     Reopen(String),
     /// Bring up the window: on Today, or on a task.
     Open(Option<String>),
+    /// A new task, as quick capture makes it.
+    Add(NewTask),
+    /// The quick-entry drawer.
+    Capture,
 }
 
-pub const USAGE: &str = "usage: dingen today --json | dingen complete <id> | dingen reopen <id> | dingen open [today | task <id>]";
+/// The commands this build knows, for `today --json` (`commands`).
+pub const COMMANDS: [&str; 6] = ["today", "complete", "reopen", "open", "add", "capture"];
+
+/// What `dingen add` makes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewTask {
+    /// One line, trimmed, never empty.
+    pub title: String,
+    pub notes: Option<String>,
+    pub when: AddWhen,
+}
+
+/// Where `--when` puts a new task.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AddWhen {
+    Inbox,
+    Today,
+    Evening,
+    Anytime,
+    Someday,
+    Date(String),
+}
+
+impl AddWhen {
+    pub fn parse(word: &str) -> Option<AddWhen> {
+        Some(match word {
+            "inbox" => AddWhen::Inbox,
+            "today" => AddWhen::Today,
+            "evening" => AddWhen::Evening,
+            "anytime" => AddWhen::Anytime,
+            "someday" => AddWhen::Someday,
+            date if dingen_core::dates::is_date(date) => AddWhen::Date(date.to_string()),
+            _ => return None,
+        })
+    }
+
+    /// The `when` and the daypart it writes.
+    fn fields(&self, today: &str) -> (When, Option<&'static str>) {
+        match self {
+            AddWhen::Inbox => (When::Inbox, None),
+            AddWhen::Today => (When::Date(today.to_string()), None),
+            AddWhen::Evening => (When::Date(today.to_string()), Some("evening")),
+            AddWhen::Anytime => (When::Anytime, None),
+            AddWhen::Someday => (When::Someday, None),
+            AddWhen::Date(date) => (When::Date(date.clone()), None),
+        }
+    }
+}
+
+/// A title as one line, the way the title field keeps it: line breaks and
+/// tabs become spaces, the ends are trimmed. `None` when nothing is left.
+pub fn one_line(title: &str) -> Option<String> {
+    let line: String = title
+        .chars()
+        .map(|c| {
+            if c == '\n' || c == '\r' || c == '\t' {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let line = line.trim();
+    (!line.is_empty()).then(|| line.to_string())
+}
+
+pub const USAGE: &str =
+    "usage: dingen today --json | dingen complete <id> | dingen reopen <id> | dingen open [today | task <id>]
+       dingen add [--when today|evening|anytime|someday|YYYY-MM-DD] [--notes <text>] [--] <title>
+       dingen capture";
+
+fn parse_add(words: &[&str]) -> Result<Command, &'static str> {
+    let mut when = AddWhen::Inbox;
+    let mut notes = None;
+    let mut title = None;
+    let mut rest = words.iter();
+    while let Some(word) = rest.next() {
+        let (flag, inline) = match word.split_once('=') {
+            Some((flag, value)) if flag.starts_with("--") => (flag, Some(value.to_string())),
+            _ => (*word, None),
+        };
+        match flag {
+            "--when" | "--notes" => {
+                let value = match inline {
+                    Some(value) => value,
+                    None => rest.next().ok_or(USAGE)?.to_string(),
+                };
+                if flag == "--when" {
+                    when = AddWhen::parse(&value).ok_or(USAGE)?;
+                } else {
+                    notes = Some(value).filter(|n| !n.is_empty());
+                }
+            }
+            "--" => {
+                let words: Vec<&&str> = rest.by_ref().collect();
+                if title.is_some() || words.len() != 1 {
+                    return Err(USAGE);
+                }
+                title = Some(words[0].to_string());
+            }
+            word if word.starts_with('-') && word.len() > 1 => return Err(USAGE),
+            word if title.is_none() => title = Some(word.to_string()),
+            _ => return Err(USAGE),
+        }
+    }
+    let title = title.as_deref().and_then(one_line).ok_or(USAGE)?;
+    Ok(Command::Add(NewTask { title, notes, when }))
+}
 
 /// The command in the arguments after the program's name; `None` when they
 /// are not a command (a plain start, `--background`, a `dingen://` link).
@@ -56,6 +168,9 @@ pub fn parse(args: &[String]) -> Option<Result<Command, &'static str>> {
         ["open"] | ["open", "today"] => Ok(Command::Open(None)),
         ["open", "task", task] if !task.is_empty() => Ok(Command::Open(Some(task.to_string()))),
         ["open", ..] => Err(USAGE),
+        ["add", rest @ ..] => parse_add(rest),
+        ["capture"] => Ok(Command::Capture),
+        ["capture", ..] => Err(USAGE),
         _ => return None,
     })
 }
@@ -202,6 +317,7 @@ pub fn today_json(
         "events": day_events,
         "projects": day_projects,
         "tasks": tasks,
+        "commands": COMMANDS,
     })
 }
 
@@ -242,6 +358,30 @@ pub fn toggle_answer(id: &str, account: &Account, changed: bool, pushed: Option<
         "changed": changed,
         "pushed": pushed,
     })
+}
+
+/// The new task of `dingen add`: in the Inbox after its last task, as quick
+/// capture makes it, with its title, notes and When (a When other than the
+/// Inbox is what the When picker would then write; the order key stays the
+/// Inbox one, and Today uses it as long as there is no `todayOrder`).
+pub fn add_op(account: &Account, today: &str, id: &str, task: &NewTask) -> Op {
+    let mut op = edit::new_task(account, today, id, &edit::Place::Inbox, None);
+    if let Op::Create { fields, .. } = &mut op {
+        fields.insert("title".into(), json!(task.title));
+        if let Some(notes) = &task.notes {
+            fields.insert("notes".into(), json!(notes));
+        }
+        let (when, daypart) = task.when.fields(today);
+        if let Value::Object(more) = edit::when_fields(&when, daypart) {
+            fields.extend(more);
+        }
+    }
+    op
+}
+
+/// The one-line answer of `add`.
+pub fn add_answer(id: &str, title: &str, pushed: Option<bool>) -> Value {
+    json!({ "version": FORMAT_VERSION, "ok": true, "id": id, "title": title, "pushed": pushed })
 }
 
 /// How long a command without the app waits for the server.
@@ -308,7 +448,44 @@ pub fn run(app: &adw::Application, command: Command, out: &dyn Fn(&str)) -> i32 
         },
         Command::Complete(id) => toggle(&id, true, &print),
         Command::Reopen(id) => toggle(&id, false, &print),
+        Command::Add(task) => add(&task, &print),
+        Command::Capture => {
+            crate::ui::capture::show(app);
+            print(&json!({ "version": FORMAT_VERSION, "ok": true }));
+            EXIT_OK
+        }
     }
+}
+
+fn add(task: &NewTask, print: &dyn Fn(&Value)) -> i32 {
+    if let Some(answer) = crate::ui::cli_add(task) {
+        print(&answer);
+        return exit_of(&answer);
+    }
+    let mut local = match local() {
+        Ok(local) => local,
+        Err(code) => return fail(code, print),
+    };
+    let Ok(account) = local.replica.account() else {
+        return fail("replica", print);
+    };
+    let today = crate::ui::local_today();
+    let id = dingen_core::ids::ulid();
+    let op = add_op(&account, &today, &id, task);
+    if edit::write_all(
+        &mut local.replica,
+        &[op],
+        &today,
+        &now(),
+        &mut dingen_core::ids::ulid,
+    )
+    .is_err()
+    {
+        return fail("replica", print);
+    }
+    let pushed = sync_briefly(local).is_some();
+    print(&add_answer(&id, &task.title, Some(pushed)));
+    EXIT_OK
 }
 
 fn toggle(id: &str, complete: bool, print: &dyn Fn(&Value)) -> i32 {
@@ -436,6 +613,34 @@ mod tests {
             p(&["open", "task", "01ABC"]),
             Some(Ok(Command::Open(Some("01ABC".into()))))
         );
+        let add = |title: &str, notes: Option<&str>, when: AddWhen| {
+            Some(Ok(Command::Add(NewTask {
+                title: title.into(),
+                notes: notes.map(str::to_string),
+                when,
+            })))
+        };
+        assert_eq!(
+            p(&["add", "--", "Buy milk"]),
+            add("Buy milk", None, AddWhen::Inbox)
+        );
+        assert_eq!(p(&["add", "Buy milk"]), add("Buy milk", None, AddWhen::Inbox));
+        assert_eq!(
+            p(&["add", "--when", "evening", "--notes", "two\nlines", "--", "-5 kg"]),
+            add("-5 kg", Some("two\nlines"), AddWhen::Evening)
+        );
+        assert_eq!(
+            p(&["add", "--when=2026-12-24", "--", " Wrap\npresents\t "]),
+            add("Wrap presents", None, AddWhen::Date("2026-12-24".into()))
+        );
+        assert_eq!(p(&["add", "--when", "tomorrow", "--", "x"]), Some(Err(USAGE)));
+        assert_eq!(p(&["add", "--when", "2026-02-30", "--", "x"]), Some(Err(USAGE)));
+        assert_eq!(p(&["add", "--", "  \n "]), Some(Err(USAGE)), "empty title");
+        assert_eq!(p(&["add"]), Some(Err(USAGE)));
+        assert_eq!(p(&["add", "a", "b"]), Some(Err(USAGE)));
+        assert_eq!(p(&["add", "-x", "a"]), Some(Err(USAGE)));
+        assert_eq!(p(&["add", "--", "a", "b"]), Some(Err(USAGE)));
+        assert_eq!(p(&["capture"]), Some(Ok(Command::Capture)));
         // Not commands: a plain start, the autostart, a link.
         assert_eq!(p(&[]), None);
         assert_eq!(p(&["--background"]), None);
@@ -532,6 +737,7 @@ mod tests {
         assert_eq!(json["date"], TODAY);
         assert_eq!(json["account"], "test@example.com");
         assert_eq!(json["offline"], false);
+        assert_eq!(json["commands"], json!(COMMANDS));
         let titles: Vec<&str> = json["tasks"]
             .as_array()
             .unwrap()
@@ -555,6 +761,45 @@ mod tests {
             assert_eq!(e["calendar"], "Work");
             assert!(e["color"].as_str().unwrap().starts_with('#'));
         }
+    }
+
+    #[test]
+    fn add_is_quick_capture() {
+        let account = account();
+        let mut replica = Replica::in_memory().unwrap();
+        let mut task = NewTask {
+            title: "Buy milk".into(),
+            notes: Some("Oat".into()),
+            when: AddWhen::Inbox,
+        };
+        let inbox_op = edit::new_task(&account, TODAY, "N0", &edit::Place::Inbox, None);
+        let op = add_op(&account, TODAY, "N1", &task);
+        let (Op::Create { fields: a, .. }, Op::Create { fields: b, .. }) = (&inbox_op, &op) else {
+            panic!("creates");
+        };
+        assert_eq!(a["order"], b["order"], "the order key of quick capture");
+        assert_eq!(b["title"], "Buy milk");
+        assert_eq!(b["notes"], "Oat");
+        assert_eq!(b["when"], json!({ "kind": "inbox" }));
+        task.when = AddWhen::Evening;
+        let op = add_op(&account, TODAY, "N2", &task);
+        edit::write_all(
+            &mut replica,
+            &[op],
+            TODAY,
+            "2026-12-02T08:00:00.000Z",
+            &mut dingen_core::ids::ulid,
+        )
+        .unwrap();
+        let written = replica.account().unwrap();
+        let t = written.task("N2").unwrap();
+        assert_eq!(t.when.date(), Some(TODAY));
+        assert_eq!(t.daypart.as_deref(), Some("evening"));
+        let answer = add_answer("N2", "Buy milk", Some(true));
+        assert_eq!(
+            answer,
+            json!({ "version": 1, "ok": true, "id": "N2", "title": "Buy milk", "pushed": true })
+        );
     }
 
     #[test]

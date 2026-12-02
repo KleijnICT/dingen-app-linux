@@ -25,6 +25,7 @@ use std::sync::mpsc::Sender;
 mod a11y;
 mod activity;
 pub(crate) mod calendar;
+pub(crate) mod capture;
 #[cfg(debug_assertions)]
 mod dev;
 mod find;
@@ -1156,6 +1157,21 @@ pub fn cli_toggle(id: &str, complete: bool) -> Option<serde_json::Value> {
             answer
         }
     })
+}
+
+/// `dingen add` answered by the running app: the task is written as from
+/// quick capture (the worker pushes it); `None` when no window was built in
+/// this process.
+pub fn cli_add(task: &crate::cli::NewTask) -> Option<serde_json::Value> {
+    let ui = current()?;
+    if ui.session.borrow().is_none() {
+        return Some(crate::cli::error("signed-out"));
+    }
+    let id = dingen_core::ids::ulid();
+    let op = crate::cli::add_op(&ui.account.borrow(), &today(), &id, task);
+    ui.write(vec![op]);
+    ui.render();
+    Some(crate::cli::add_answer(&id, &task.title, None))
 }
 
 /// `dingen open`: the window, on Today or on a task.

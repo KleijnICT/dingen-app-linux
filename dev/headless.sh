@@ -66,6 +66,12 @@ sleep 1
 home="$work/home-$scheme"; rm -rf "$home"
 mkdir -p "$home/config/dingen" "$home/data" "$home/state" "$work/shots"
 printf '{"selfHosted":true,"server":"http://localhost:8183"}\n' > "$home/config/dingen/prefs.json"
+# DINGEN_HYPR=lua|conf: a stand-in Hyprland config in the test HOME, for
+# the quick-entry shortcut (src/shortcut.rs writes next to it).
+case "${DINGEN_HYPR:-}" in
+lua) mkdir -p "$home/config/hypr"; printf -- '-- test\nrequire("hypr.bindings")\n' > "$home/config/hypr/hyprland.lua" ;;
+conf) mkdir -p "$home/config/hypr"; printf '# test\nsource = ~/.config/hypr/bindings.conf\n' > "$home/config/hypr/hyprland.conf" ;;
+esac
 # DINGEN_QUIET=1: Omarchy's notifications on Do Not Disturb (the completion
 # sound then stays silent, src/sound.rs).
 if [ "${DINGEN_QUIET:-}" = 1 ]; then
