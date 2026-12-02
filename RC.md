@@ -55,7 +55,7 @@ of it with a real pointer and keyboard yet.
 | Once, right after the Evening switch, the task panel showed empty space under the title until it was drawn again. Not seen when a task opens. | Switch Evening on a task with the panel open: no gap under the title. |
 | B4.6: no notice when an agent assigns a task to you; the sync protocol does not say who changed a field (gap 3 in api.md). | — (open, after 1.0) |
 | B7.5: no quick capture from other apps. | — (open, after 1.0) |
-| Flathub: not prepared (Flathub's AI policy and the app id need Martien's decision; see the report). | — |
+| Flathub: dropped for 1.0 (decision 2 Dec); the findings are in `packaging/flatpak/README.md`. | — |
 
 ## Deviations from the spec and choices where it is silent
 
