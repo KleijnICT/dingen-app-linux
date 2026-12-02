@@ -11,7 +11,24 @@ after that was seen only on a Broadway display (GTK drawing for a page
 nobody opens, `dev/headless.sh`), or only in tests. No person has used any
 of it with a real pointer and keyboard yet.
 
-## Never seen on a real screen
+## Hand round on the real desktop, 2 December 2026
+
+The test build (`io.github.kleijnict.Dingen.Test`, own folders and stand-in
+keyring, own server on 8183) ran on Martien's Hyprland desktop through
+hypruse, on agent workspace 99. The session was locked the whole time, so
+hypruse refused every click, key and screenshot (also of the test window);
+it could read the accessibility tree and the desktop. Signing in was done by
+writing the test app's own session, not through the form. What it showed:
+
+| What | Result |
+| --- | --- |
+| A6.2: a reminder's notification on the real desktop | **Seen** by Omarchy's notification service: title "Reminder test", text "Reminder · 16:41", from the test app, shown 8 s. Its buttons (Open, Mark as done) are not recorded there and could not be pressed. |
+| Sync, protocol.md §8.8, window on a workspace nobody sees | **Measured**: a change made on the server was in the app's replica after 2, 15, 8 and 8 s. Hyprland does not mark such a window as suspended, so the app syncs every 15 s there (not once a minute). |
+| A2.2: the count beside Review | **Seen** in the real accessibility tree ("Review 2"). |
+| Screen-reader names | **Seen** in the real accessibility tree: every control of the sign-in screen and of the main window has its name (the task rows' titles are not listed by hypruse). |
+| Export and import through the real file dialog; the When picker; the sound; dark and Dutch | **Not possible**: they need clicks or screenshots, refused while the session is locked. |
+
+
 
 ### Only seen on Broadway (drawn by GTK, driven by a script)
 
