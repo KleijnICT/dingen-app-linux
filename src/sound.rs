@@ -1,6 +1,7 @@
 //! The soft sound when the user checks something off (spec/entities.md §11):
 //! the file `complete.wav` of the Dingen repository, played as it is, once
-//! per action, only for the user's own completing on this device.
+//! per action, only for the user's own completing in this app on this device
+//! (not from a reminder's notification).
 //!
 //! It is an event sound, not media: it goes through libcanberra with the
 //! role `event`, so the sound server mixes it in and never pauses or lowers

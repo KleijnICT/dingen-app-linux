@@ -514,11 +514,18 @@ impl Ui {
     /// Writes operations to the replica; the window is redrawn when the
     /// worker has them.
     pub(super) fn write(&self, ops: Vec<Op>) {
-        // Every edit of the user comes through here (sync never does): a
-        // completing one sounds, once (spec/entities.md §11).
+        // Every edit of the user in the app comes through here (sync never
+        // does): a completing one sounds, once (spec/entities.md §11).
         if edit::completes(&self.account.borrow(), &ops) {
             crate::sound::completed();
         }
+        self.write_without_sound(ops);
+    }
+
+    /// An edit that does not sound: Mark as done in a reminder's
+    /// notification (decided 2 Dec 2026: the sound is for the app's own
+    /// controls, not for a notification outside it).
+    pub(super) fn write_without_sound(&self, ops: Vec<Op>) {
         // Something new shows at once, before the worker sends it back.
         for op in &ops {
             if let Op::Create {

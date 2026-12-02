@@ -45,7 +45,8 @@ impl Ui {
         complete.connect_activate(move |_, id| {
             if let Some(id) = id.and_then(|v| v.get::<String>()) {
                 if ui.account.borrow().task(&id).is_some_and(|t| t.is_open()) {
-                    ui.write(vec![crate::edit::Op::Act(Action::ToggleTask { task_id: id })]);
+                    // No completion sound from a notification (spec/entities.md §11).
+                    ui.write_without_sound(vec![crate::edit::Op::Act(Action::ToggleTask { task_id: id })]);
                 }
             }
         });

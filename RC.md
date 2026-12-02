@@ -45,7 +45,7 @@ of it with a real pointer and keyboard yet.
 | A3.20 | Drag to reorder; drag between Today's list and This Evening; onto a sidebar list, project or area | Drag a task into This Evening and back; drag an Inbox task onto a project: it moves, and nothing stays dimmed. |
 | A4.10 | Reorder projects and areas in the sidebar by drag | Drag a project above another one in the sidebar: the order stays after a restart. |
 | A6.2 | A notification at a reminder, also with the window closed | Give a task a reminder two minutes ahead, close the window: the notification comes. |
-| A6.3 | Open the task from the notification; Mark as done from it | Click the notification: the task opens; Mark as done: it is completed (with the sound). |
+| A6.3 | Open the task from the notification; Mark as done from it | Click the notification: the task opens; Mark as done: it is completed, without the completion sound. |
 | B7.2 | Install from the release archive; the AUR package | `install.sh` from the release; on Arch `makepkg -si` in `packaging/aur/dingen-bin`; both start from the launcher. |
 
 ## Known faults
@@ -61,6 +61,5 @@ of it with a real pointer and keyboard yet.
 
 | What | Check by hand |
 | --- | --- |
-| Completing from a desktop notification ("Mark as done") plays the sound too; §11 names the app's own controls, and the web app has no such button. | Mark a reminder's task done from the notification: one tone. |
 | No user action cancels a task, or completes or cancels a selection in one go (the core has them, conformance §9.3); a selection can be deleted at once. | — (the web app has none of these either) |
 | The choices in `SPEC-GAPS.md` (order of new items, moving several, what a drop writes, deleting a heading, moving a project, missed reminders). | Read `SPEC-GAPS.md`; each line says what the app does. |

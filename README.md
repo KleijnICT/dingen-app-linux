@@ -135,9 +135,10 @@ In short:
 - The conformance set and the sync protocol have their own numbers.
 
 Until 1.0.0 the version follows the Dingen app (rc.1 is released together).
-The core is pinned to a tag of dingen-app-tui; from 1.0.0 its tags name the
-feature set and count the core's own fixes (`core-v1.0.0`, `core-v1.0.1`,
-…), independent of this app's last number.
+The core is pinned to a tag of dingen-app-tui. From 1.0.0 its tags follow the
+feature set (decided 2 Dec 2026): `core-v<major>.<minor>.<bugfix>`, the minor
+the same as Dingen's, the last number the core's own fixes (`core-v1.0.0`,
+`core-v1.0.1`, `core-v1.1.0`), independent of this app's last number.
 
 ## Look and theme
 
@@ -228,9 +229,10 @@ switch for this device and a test notification.
 
 ## The sound when you check something off
 
-Completing a task or a project plays one soft tone (the sound of every
-Dingen client, `data/sounds/complete.wav`), once for a selection, never for
-reopening, deleting, a checklist item or a change that arrives by sync. It
+Completing a task or a project in the app plays one soft tone (the sound of
+every Dingen client, `data/sounds/complete.wav`), once for a selection,
+never for reopening, deleting, a checklist item, Mark as done in a reminder's
+notification, or a change that arrives by sync. It
 is an event sound through libcanberra (role `event`), so music keeps
 playing at its own level, and it stays silent while Omarchy's or GNOME's
 notifications are on Do Not Disturb or GNOME's event sounds are off.
