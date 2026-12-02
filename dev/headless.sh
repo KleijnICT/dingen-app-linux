@@ -66,6 +66,12 @@ sleep 1
 home="$work/home-$scheme"; rm -rf "$home"
 mkdir -p "$home/config/dingen" "$home/data" "$home/state" "$work/shots"
 printf '{"selfHosted":true,"server":"http://localhost:8183"}\n' > "$home/config/dingen/prefs.json"
+# DINGEN_QUIET=1: Omarchy's notifications on Do Not Disturb (the completion
+# sound then stays silent, src/sound.rs).
+if [ "${DINGEN_QUIET:-}" = 1 ]; then
+  mkdir -p "$home/state/omarchy/notifications"
+  printf '{"dnd":true}\n' > "$home/state/omarchy/notifications/quiet.json"
+fi
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
   XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:30 \
   ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG="${DINGEN_LANG:-en_US.UTF-8}" \

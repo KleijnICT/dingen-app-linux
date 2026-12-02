@@ -75,6 +75,21 @@ pub fn write_all(
     Ok(())
 }
 
+/// Does this edit complete a task or a project (one that is open now)? Then
+/// it sounds, once for the whole edit (spec/entities.md §11). Reopening,
+/// canceling, deleting and checklist items do not.
+pub fn completes(account: &Account, ops: &[Op]) -> bool {
+    let open_task = |id: &str| account.task(id).is_some_and(|t| !t.deleted && t.is_open());
+    ops.iter().any(|op| match op {
+        Op::Act(Action::ToggleTask { task_id }) => open_task(task_id),
+        Op::Act(Action::ToggleTasks { task_ids }) => task_ids.iter().any(|id| open_task(id)),
+        Op::Act(Action::ToggleProject { project_id }) => account
+            .project(project_id)
+            .is_some_and(|p| !p.deleted && p.is_open()),
+        _ => false,
+    })
+}
+
 pub fn writes(
     account: &Account,
     today: &str,
@@ -1098,6 +1113,50 @@ mod tests {
             .filter(|t| !t.deleted && t.is_open() && t.template_id == template)
             .count();
         assert_eq!(open, 1, "one next instance (spec/entities.md §9)");
+    }
+
+    #[test]
+    fn only_completing_sounds_and_once_for_a_selection() {
+        // spec/entities.md §11: the user's completing of a task or project.
+        let mut replica = seeded();
+        let account = replica.account().unwrap();
+        assert!(completes(&account, &toggle(&id(10))), "completing a task");
+        assert!(
+            completes(&account, &[Op::Act(Action::ToggleProject { project_id: id(2) })]),
+            "completing a project"
+        );
+        // A selection is one edit: one sound, however many tasks.
+        let selection = [Op::Act(Action::ToggleTasks {
+            task_ids: vec![id(10), id(11), id(12)],
+        })];
+        assert!(completes(&account, &selection));
+        // Not: deleting, moving, a checklist item.
+        assert!(!completes(
+            &account,
+            &[Op::Act(Action::DeleteTask { task_id: id(10) })]
+        ));
+        assert!(!completes(
+            &account,
+            &move_tasks(&[id(10)], &MoveTarget::Area { area_id: id(1) })
+        ));
+        assert!(!completes(
+            &account,
+            &[Op::Act(Action::ChangeChecklist {
+                task_id: id(10),
+                items: vec![],
+            })]
+        ));
+        // Not: reopening a completed task or project.
+        let account = apply(&mut replica, &toggle(&id(10)));
+        assert!(!completes(&account, &toggle(&id(10))), "reopening");
+        let account = apply(
+            &mut replica,
+            &[Op::Act(Action::ToggleProject { project_id: id(2) })],
+        );
+        assert!(!completes(
+            &account,
+            &[Op::Act(Action::ToggleProject { project_id: id(2) })]
+        ));
     }
 
     #[test]

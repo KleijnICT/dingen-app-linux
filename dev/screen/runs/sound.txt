@@ -1,0 +1,25 @@
+// The completion sound (dev/headless.sh … demo light): `dev: sound asked`
+// lines say what libcanberra was asked; nothing can be heard there.
+resize:1280x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:5000
+click:#nav:today
+wait:1500
+key:window=Down
+wait:300
+key:window=Return
+wait:1500
+print:#nav:today
+click:#panel:check
+wait:800
+click:#panel:check
+wait:800
+action:win.settings
+wait:1000
+click:#settings:hear-sound
+wait:500
+quit

@@ -202,6 +202,17 @@ runs, also in the background (see above); reminders missed in the last ten
 minutes still come after a start, older ones are let go. Settings has a
 switch for this device and a test notification.
 
+## The sound when you check something off
+
+Completing a task or a project plays one soft tone (the sound of every
+Dingen client, `data/sounds/complete.wav`), once for a selection, never for
+reopening, deleting, a checklist item or a change that arrives by sync. It
+is an event sound through libcanberra (role `event`), so music keeps
+playing at its own level, and it stays silent while Omarchy's or GNOME's
+notifications are on Do Not Disturb or GNOME's event sounds are off.
+Settings → General → Sound turns it off for this device and has a button to
+hear it. Without libcanberra the app simply makes no sound.
+
 ## Agents and activity
 
 Settings → Agents makes agents (assistants such as Claude that work through

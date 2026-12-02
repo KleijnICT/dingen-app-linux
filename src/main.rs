@@ -13,6 +13,7 @@ mod lists;
 mod prefs;
 mod reminders;
 mod session;
+mod sound;
 mod theme;
 mod ui;
 mod worker;

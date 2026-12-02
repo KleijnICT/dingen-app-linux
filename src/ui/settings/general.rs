@@ -41,6 +41,25 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     reminders.append(&test);
     root.append(&reminders);
 
+    // The soft sound when something is checked off (spec/entities.md §11).
+    let sound = group(tr("Sound"));
+    let on = gtk::CheckButton::with_label(tr("Sound when you check something off"));
+    on.add_css_class("quiet-check");
+    on.set_widget_name("settings:sound");
+    on.set_active(crate::sound::enabled());
+    on.connect_toggled(|check| crate::sound::set_enabled(check.is_active()));
+    sound.append(&on);
+    sound.append(&hint(tr(
+        "A soft tone when you complete a task or a project. For this device only.",
+    )));
+    let hear = gtk::Button::with_label(tr("Hear it"));
+    hear.add_css_class("button-secondary");
+    hear.set_widget_name("settings:hear-sound");
+    hear.set_halign(gtk::Align::Start);
+    hear.connect_clicked(|_| crate::sound::hear_it());
+    sound.append(&hear);
+    root.append(&sound);
+
     let background = group(tr("In the background"));
     let keep = gtk::CheckButton::with_label(tr("Keep running when the window is closed"));
     keep.add_css_class("quiet-check");

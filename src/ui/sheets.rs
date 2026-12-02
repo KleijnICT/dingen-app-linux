@@ -511,6 +511,11 @@ impl Ui {
     /// Writes operations to the replica; the window is redrawn when the
     /// worker has them.
     pub(super) fn write(&self, ops: Vec<Op>) {
+        // Every edit of the user comes through here (sync never does): a
+        // completing one sounds, once (spec/entities.md §11).
+        if edit::completes(&self.account.borrow(), &ops) {
+            crate::sound::completed();
+        }
         // Something new shows at once, before the worker sends it back.
         for op in &ops {
             if let Op::Create {

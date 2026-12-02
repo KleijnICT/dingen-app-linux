@@ -13,6 +13,7 @@ pkgbase = dingen-bin
 	depends = libgcc
 	depends = glibc
 	depends = libsecret
+	optdepends = libcanberra: the soft sound when you check something off
 	provides = dingen
 	conflicts = dingen
 	options = !strip

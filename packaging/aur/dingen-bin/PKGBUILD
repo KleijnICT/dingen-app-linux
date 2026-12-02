@@ -11,6 +11,7 @@ arch=('x86_64')
 url="https://dingen.app"
 license=('GPL-3.0-only')
 depends=('gtk4' 'libadwaita' 'glib2' 'pango' 'cairo' 'libgcc' 'glibc' 'libsecret')
+optdepends=('libcanberra: the soft sound when you check something off')
 provides=('dingen')
 conflicts=('dingen')
 options=('!strip' '!debug')
