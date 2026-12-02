@@ -1,6 +1,8 @@
 # Changelog
 
-The version of Dingen for Linux follows the Dingen app it matches.
+Versions follow the rules in the README ("Versioning"): until 1.0.0 they
+follow the Dingen app; from 1.0.0 the minor is the shared feature set and the
+last number counts this app's own fixes.
 
 ## 1.0.0-beta.5
 

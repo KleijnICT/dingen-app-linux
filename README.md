@@ -115,6 +115,30 @@ and the run fails when that version was already released. It tests, builds,
 packs the archive with `scripts/package.sh`, tags `v<version>` and publishes
 it (a pre-release when the version has a `-`).
 
+## Versioning
+
+From 1.0.0 every Dingen product (the server with the web app, this app, the
+Android app) is versioned `<major>.<minor>.<bugfix>`; the rules are in
+`CONTRIBUTING.md` of [dingen-app](https://github.com/KleijnICT/dingen-app).
+In short:
+
+- `major.minor` is the feature set and the same number everywhere: Dingen
+  for Linux 1.1.x does everything that 1.1 means in every other product.
+  New functions or changed behaviour go into a new minor, shared by all.
+- The last number is this app's own: a release with fixes only (no new
+  function, no changed behaviour) raises it, whatever the other products
+  are at. Linux 1.0.5 next to a server 1.0.3 is normal.
+- Until this app has every function of a new minor, it stays on the
+  previous one. Products of different minors keep working together: the
+  sync protocol only grows.
+- Pre-releases are `<version>-rc.N` (or `-beta.N`), per product.
+- The conformance set and the sync protocol have their own numbers.
+
+Until 1.0.0 the version follows the Dingen app (rc.1 is released together).
+The core is pinned to a tag of dingen-app-tui; from 1.0.0 its tags name the
+feature set and count the core's own fixes (`core-v1.0.0`, `core-v1.0.1`,
+…), independent of this app's last number.
+
 ## Look and theme
 
 The layout, type sizes, weights, radii and spacing are those of the web app
