@@ -146,16 +146,15 @@ impl Ui {
                     first.when.clone(),
                     first.daypart.clone(),
                     false,
-                    move |when, daypart| {
+                    move |when, daypart, kept| {
                         let account = ui2.account.borrow().clone();
                         let ops = tasks2
                             .iter()
                             .filter_map(|t| account.task(t))
                             .map(|task| {
                                 // Several to a later date: each keeps its own evening.
-                                let later = when.date().is_some_and(|d| d > today().as_str());
-                                let part = if several && later && daypart.is_none() {
-                                    task.daypart.as_deref()
+                                let part = if several {
+                                    edit::daypart_for_each(kept, daypart, task.daypart.as_deref())
                                 } else {
                                     daypart
                                 };

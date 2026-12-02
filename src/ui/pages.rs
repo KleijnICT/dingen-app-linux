@@ -538,7 +538,7 @@ impl Ui {
                 return column(0).upcast();
             };
             let (ui2, pid2) = (ui.clone(), pid.clone());
-            ui.when_picker(popover, project.when.clone(), None, true, move |when, _| {
+            ui.when_picker(popover, project.when.clone(), None, true, move |when, _, _| {
                 ui2.write(vec![edit::change(
                     "project",
                     &pid2,
@@ -946,16 +946,15 @@ impl Ui {
                     first.when.clone(),
                     first.daypart.clone(),
                     false,
-                    move |when, daypart| {
+                    move |when, daypart, kept| {
                         let account = ui2.account.borrow().clone();
                         // With several, a later date keeps each task's own evening.
                         let ops = chosen2
                             .iter()
                             .filter_map(|id| account.task(id))
                             .map(|task| {
-                                let later = when.date().is_some_and(|d| d > today().as_str());
-                                let part = if several && later && daypart.is_none() {
-                                    task.daypart.as_deref()
+                                let part = if several {
+                                    edit::daypart_for_each(kept, daypart, task.daypart.as_deref())
                                 } else {
                                     daypart
                                 };

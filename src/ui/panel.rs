@@ -544,7 +544,7 @@ impl Ui {
                 task.when.clone(),
                 task.daypart.clone(),
                 false,
-                move |when, daypart| {
+                move |when, daypart, _| {
                     ui2.write(vec![edit::change_task(&id2, edit::when_fields(when, daypart))])
                 },
             )

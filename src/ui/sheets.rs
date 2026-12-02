@@ -7,7 +7,10 @@ use crate::edit::{self, Op};
 use dingen_core::actions::MoveTarget;
 
 /// What the When picker does with a choice: the when and the daypart.
-type WhenChange = Rc<dyn Fn(&When, Option<&str>)>;
+/// The last argument says whether the daypart was kept from the task (a later
+/// date) rather than chosen (Today, This Evening, the Evening switch): with
+/// several tasks, a kept one is each task's own.
+type WhenChange = Rc<dyn Fn(&When, Option<&str>, bool)>;
 
 /// What a menu offers.
 pub(super) enum MenuItem {
@@ -350,7 +353,7 @@ impl Ui {
         when: When,
         daypart: Option<String>,
         for_project: bool,
-        change: impl Fn(&When, Option<&str>) + 'static,
+        change: impl Fn(&When, Option<&str>, bool) + 'static,
     ) -> gtk::Widget {
         let state = Rc::new(RefCell::new((when, daypart)));
         let change: WhenChange = Rc::new(change);
@@ -579,7 +582,7 @@ fn fill_when_picker(
                 Some(part) => part.map(str::to_string),
                 None => state2.borrow().1.clone(),
             };
-            change2(&choice.when, part.as_deref());
+            change2(&choice.when, part.as_deref(), choice.daypart.is_none());
             *state2.borrow_mut() = (choice.when.clone(), part);
             if choice.close {
                 popover2.popdown();
@@ -634,7 +637,7 @@ fn fill_when_picker(
         let later = picked.as_str() > today2.as_str();
         let part = if later { state2.borrow().1.clone() } else { None };
         let choice = When::Date(picked);
-        change2(&choice, part.as_deref());
+        change2(&choice, part.as_deref(), later);
         *state2.borrow_mut() = (choice, part);
         if for_project || !later {
             popover2.popdown();
@@ -653,7 +656,7 @@ fn fill_when_picker(
         switch.connect_clicked(move |_| {
             let when = state2.borrow().0.clone();
             let part = (!evening).then_some("evening");
-            change2(&when, part);
+            change2(&when, part, false);
             state2.borrow_mut().1 = part.map(str::to_string);
             popover2.popdown();
         });

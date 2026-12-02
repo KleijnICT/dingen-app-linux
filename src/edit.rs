@@ -197,6 +197,17 @@ pub fn when_choices(when: &When, daypart: Option<&str>, today: &str, for_project
     choices
 }
 
+/// The daypart one of several tasks gets from the When picker: a choice that
+/// keeps the evening (a later date) keeps each task's own; a chosen one
+/// (Today, This Evening, the Evening switch on or off) is for all.
+pub fn daypart_for_each<'a>(kept: bool, chosen: Option<&'a str>, own: Option<&'a str>) -> Option<&'a str> {
+    if kept {
+        own
+    } else {
+        chosen
+    }
+}
+
 /// The fields for a When and a daypart: without a date there is no daypart,
 /// and only the evening is written (entities.md §6.1).
 pub fn when_fields(when: &When, daypart: Option<&str>) -> Value {
@@ -1113,6 +1124,17 @@ mod tests {
             .filter(|t| !t.deleted && t.is_open() && t.template_id == template)
             .count();
         assert_eq!(open, 1, "one next instance (spec/entities.md §9)");
+    }
+
+    #[test]
+    fn several_tasks_keep_their_evening_unless_it_is_chosen() {
+        // A later date keeps each task's own evening.
+        assert_eq!(daypart_for_each(true, None, Some("evening")), Some("evening"));
+        assert_eq!(daypart_for_each(true, None, None), None);
+        // The Evening switch off, or Today, takes it off all of them.
+        assert_eq!(daypart_for_each(false, None, Some("evening")), None);
+        // The switch on, or This Evening, gives it to all of them.
+        assert_eq!(daypart_for_each(false, Some("evening"), None), Some("evening"));
     }
 
     #[test]

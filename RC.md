@@ -35,6 +35,7 @@ of it with a real pointer and keyboard yet.
 | — | The completion sound (spec/entities.md §11) | Check a task off: one soft tone; music keeps playing at its level; with Do Not Disturb on: silent. |
 | — | Settings → General → Sound, "Hear it" | Turn the sound off: checking off is silent; "Hear it" still plays. |
 | — | A stored morning/afternoon reads as none (data from before beta.5) | A task set to morning by an older client shows in Today's list, not in a group; its reminder keeps its time. |
+| — | Several tasks on a later date: the Evening switch turns the evening on or off for all of them (fixed 2 Dec) | Select two evening tasks on a later date, When → Evening off: neither shows the moon any more. |
 | — | Screen-reader names on every control (signed-in screens) | With Orca on, Tab through Today, the task panel and Settings: every field and button says its name. |
 
 ### Driven by script, never with a real pointer or on the real desktop (‡)
@@ -51,7 +52,6 @@ of it with a real pointer and keyboard yet.
 
 | What | Check by hand |
 | --- | --- |
-| With several tasks on a later date, the When picker's Evening switch cannot turn the evening off (each keeps its own); one task works. To be fixed. | Select two evening tasks on a later date, When → Evening off: both still show the moon. |
 | Once, right after the Evening switch, the task panel showed empty space under the title until it was drawn again. Not seen when a task opens. | Switch Evening on a task with the panel open: no gap under the title. |
 | B4.6: no notice when an agent assigns a task to you; the sync protocol does not say who changed a field (gap 3 in api.md). | — (open, after 1.0) |
 | B7.5: no quick capture from other apps. | — (open, after 1.0) |
