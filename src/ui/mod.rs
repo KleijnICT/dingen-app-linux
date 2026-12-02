@@ -24,7 +24,7 @@ use std::sync::mpsc::Sender;
 
 mod a11y;
 mod activity;
-mod calendar;
+pub(crate) mod calendar;
 #[cfg(debug_assertions)]
 mod dev;
 mod find;
@@ -78,6 +78,9 @@ struct Ui {
     page: RefCell<Page>,
     open_task: RefCell<Option<String>>,
     status: RefCell<Status>,
+    /// When the last sync that reached the server finished (an instant), for
+    /// `dingen today --json`.
+    last_synced: RefCell<Option<String>>,
     /// The day the lists were last drawn for, to notice midnight.
     drawn_on: RefCell<String>,
 
@@ -304,6 +307,10 @@ impl Ui {
                 self.refresh_activity();
             }
             Event::Status(status) => {
+                if matches!(status, Status::Synced) {
+                    *self.last_synced.borrow_mut() =
+                        Some(dingen_core::dates::instant_from_ms(dingen_core::hlc::wall_now()));
+                }
                 *self.status.borrow_mut() = status;
                 self.render_status();
             }
@@ -851,6 +858,7 @@ pub fn build(app: &adw::Application, show: bool) {
         page: RefCell::new(Page::Today),
         open_task: RefCell::new(None),
         status: RefCell::new(Status::Syncing),
+        last_synced: RefCell::new(None),
         drawn_on: RefCell::new(String::new()),
         stack,
         sidebar_list,
@@ -1085,6 +1093,83 @@ pub fn build(app: &adw::Application, show: bool) {
     }
     #[cfg(debug_assertions)]
     dev::run(&window);
+    CURRENT.with(|c| *c.borrow_mut() = Rc::downgrade(&ui));
+}
+
+thread_local! {
+    /// The window's Ui, for the command line (`crate::cli`).
+    static CURRENT: RefCell<std::rc::Weak<Ui>> = const { RefCell::new(std::rc::Weak::new()) };
+}
+
+fn current() -> Option<Rc<Ui>> {
+    CURRENT.with(|c| c.borrow().upgrade())
+}
+
+/// Today's date on this device's clock.
+pub fn local_today() -> String {
+    today()
+}
+
+/// `dingen today --json` answered by the running app: `None` when no window
+/// was built in this process (the command then answers on its own), and
+/// `Some(Err(code))` when it is not signed in.
+pub fn cli_today() -> Option<Result<serde_json::Value, &'static str>> {
+    let ui = current()?;
+    let Some(session) = ui.session.borrow().clone() else {
+        return Some(Err("signed-out"));
+    };
+    let account = ui.account.borrow().clone();
+    let today = today();
+    let area = prefs::get_str("todayArea").filter(|id| account.area(id).is_some_and(|a| !a.deleted));
+    let calendar = ui.calendar.borrow();
+    let sync = crate::cli::SyncState {
+        running: true,
+        offline: matches!(*ui.status.borrow(), Status::Offline | Status::Outdated(_)),
+        last_synced: ui.last_synced.borrow().clone(),
+    };
+    Some(Ok(crate::cli::today_json(
+        &account,
+        &today,
+        &calendar.events,
+        &calendar.calendars,
+        area.as_deref(),
+        &session.email,
+        &sync,
+    )))
+}
+
+/// `dingen complete|reopen <id>` in the running app: the checkbox itself
+/// (linger, sound, the core's rules); the worker writes and pushes.
+pub fn cli_toggle(id: &str, complete: bool) -> Option<serde_json::Value> {
+    let ui = current()?;
+    if ui.session.borrow().is_none() {
+        return Some(crate::cli::error("signed-out"));
+    }
+    let account = ui.account.borrow().clone();
+    Some(match crate::cli::toggle_for(&account, id, complete) {
+        Err(code) => crate::cli::error(code),
+        Ok(None) => crate::cli::toggle_answer(id, &account, false, None),
+        Ok(Some(_)) => {
+            ui.toggle(id);
+            let mut answer = crate::cli::toggle_answer(id, &account, true, None);
+            answer["status"] = serde_json::json!(if complete { "completed" } else { "open" });
+            answer
+        }
+    })
+}
+
+/// `dingen open`: the window, on Today or on a task.
+pub fn cli_open(app: &adw::Application, task: Option<&str>) {
+    match app.windows().first() {
+        Some(window) => window.present(),
+        None => build(app, true),
+    }
+    if let Some(ui) = current() {
+        match task {
+            Some(id) => app.activate_action("open-task", Some(&id.to_variant())),
+            None => ui.go(Page::Today),
+        }
+    }
 }
 
 #[cfg(test)]

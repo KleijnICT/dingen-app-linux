@@ -3,6 +3,7 @@
 mod activity;
 mod agents;
 mod background;
+mod cli;
 mod edit;
 mod i18n;
 mod icons;
@@ -45,7 +46,7 @@ fn main() -> glib::ExitCode {
     }
     let app = adw::Application::builder()
         .application_id(app_id())
-        .flags(gio::ApplicationFlags::HANDLES_OPEN)
+        .flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
     // `dingen dingen://task/<id>` (a link to a task) opens the task.
     app.connect_open(|app, files, _| {
@@ -59,18 +60,48 @@ fn main() -> glib::ExitCode {
             }
         }
     });
-    // `--background` (from the autostart entry) starts without the window.
-    let mut args: Vec<String> = std::env::args().collect();
-    let background = args.iter().any(|a| a == "--background");
-    args.retain(|a| a != "--background");
-    let first = std::cell::Cell::new(true);
-    app.connect_activate(move |app| {
+    // Every start comes here, in the one process that runs the app (a second
+    // start hands its arguments over D-Bus): a plain start or a link, or a
+    // command for other programs (`cli`, docs/cli.md), whose answer is
+    // printed by the process that was started.
+    app.connect_command_line(|app, line| {
+        let args: Vec<String> = line
+            .arguments()
+            .iter()
+            .skip(1)
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let code = match cli::parse(&args) {
+            Some(Err(usage)) => {
+                line.printerr_literal(&format!("{usage}\n"));
+                cli::EXIT_USAGE
+            }
+            Some(Ok(command)) => cli::run(app, command, &|text: &str| line.print_literal(text)),
+            None => {
+                let links: Vec<gio::File> = args
+                    .iter()
+                    .filter(|a| a.starts_with("dingen://"))
+                    .map(|a| gio::File::for_uri(a))
+                    .collect();
+                if !links.is_empty() {
+                    app.open(&links, "");
+                } else if args.iter().any(|a| a == "--background") && app.windows().is_empty() {
+                    // From the autostart entry: running, without the window.
+                    ui::build(app, false);
+                } else {
+                    app.activate();
+                }
+                cli::EXIT_OK
+            }
+        };
+        glib::ExitCode::from(code as u8)
+    });
+    app.connect_activate(|app| {
         // One window: a second launch brings it back, also from the background.
-        if let Some(window) = app.windows().first() {
-            window.present();
-            return;
+        match app.windows().first() {
+            Some(window) => window.present(),
+            None => ui::build(app, true),
         }
-        ui::build(app, !(background && first.replace(false)));
     });
     let quit = gio::SimpleAction::new("quit", None);
     let handle = app.clone();
@@ -80,5 +111,5 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("win.sync", &["<Control>r", "F5"]);
     app.set_accels_for_action("win.search", &["<Control>f"]);
     app.set_accels_for_action("win.settings", &["<Control>comma"]);
-    app.run_with_args(&args)
+    app.run()
 }

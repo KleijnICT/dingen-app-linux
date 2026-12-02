@@ -1,0 +1,136 @@
+# The command line of Dingen for Linux
+
+For other programs on the same desktop, such as the Omarchy bar plugin
+(KleijnICT/dingen-app-omarchy-plugin). They use the app's own session and
+local replica: no second sign-in, no token, and it works offline.
+
+```sh
+dingen today --json          # Today as JSON on stdout
+dingen complete <task id>    # check a task off, as its checkbox does
+dingen reopen <task id>      # open it again, as its checkbox does
+dingen open                  # bring up the window on Today (start it if needed)
+dingen open today            # the same
+dingen open task <task id>   # bring up the window on that task
+```
+
+## How it works
+
+Dingen is one GApplication per application id. When the app runs (with its
+window or in the background), a command goes to that process over D-Bus and
+is answered from its replica, its session and its sync state; the answer is
+printed on the stdout of the command that was started, with its exit code.
+When the app does not run, the command's own process is the only instance:
+it opens the replica itself, syncs for at most 3 seconds and answers. The
+replica is never opened by two processes. A command needs the graphical
+session (GTK starts in the process that runs the app).
+
+A test setup works the same way: a debug build with `DINGEN_APP_ID` (for
+example `io.github.kleijnict.Dingen.Test`) and its own `XDG_*` folders and
+keyring is a separate application with its own data (`dev/cli-test.sh`).
+
+An older Dingen (before this command line) does not know `today --json`;
+check for a JSON answer with `"version": 1` before using the other commands.
+
+## Exit codes and errors
+
+| Code | Meaning | stdout |
+| --- | --- | --- |
+| 0 | done | the answer |
+| 1 | failed (the replica could not be read or written) | `{"version":1,"error":"replica"}` |
+| 2 | usage | nothing; the usage on stderr |
+| 3 | not signed in | `{"version":1,"error":"signed-out"}` |
+| 4 | no such task | `{"version":1,"error":"not-found"}` |
+
+## `dingen today --json`
+
+One JSON object on one line. `version` is the version of this format: it
+goes up when a field changes meaning or disappears; new fields may appear
+without it, so ignore what you do not know.
+
+```json
+{
+  "version": 1,
+  "app": "1.0.0-beta.5",
+  "date": "2026-12-02",
+  "account": "you@example.com",
+  "running": true,
+  "offline": false,
+  "lastSynced": "2026-12-02T19:25:16.614Z",
+  "area": null,
+  "events": [
+    {
+      "id": "…",
+      "title": "Stand-up",
+      "allDay": false,
+      "start": "2026-12-02T09:30",
+      "end": "2026-12-02T09:45",
+      "calendar": "Work",
+      "color": "#2f7de1",
+      "colorName": "blue",
+      "location": null
+    }
+  ],
+  "projects": [
+    { "id": "…", "title": "Garden makeover", "area": "Home", "deadline": null }
+  ],
+  "tasks": [
+    {
+      "id": "01M8W3FMPWRETJNVXCTEPAM3DN",
+      "title": "Buy compost",
+      "evening": false,
+      "overdue": true,
+      "deadline": "2026-12-01",
+      "project": "Garden",
+      "area": "Home",
+      "checklist": { "done": 1, "total": 3 },
+      "tags": ["errands"],
+      "reminder": "09:00",
+      "repeats": false
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `date` | Today on this device's clock (`YYYY-MM-DD`). |
+| `account` | The email address the app is signed in with. |
+| `running` | `true`: answered by the running app; `false`: the app did not run and this command answered alone. |
+| `offline` | The last sync did not reach the server (the app's own state when running; this command's sync of at most 3 s when not). |
+| `lastSynced` | When a sync last reached the server (an instant), or `null` when not known. |
+| `area` | The name of Today's area filter on this device, or `null`. The window's tag and duration filters are not applied. |
+| `events` | The calendar events of the day, together, in the order Today shows them: all-day events (and middle days of longer ones) first, then by time. `allDay` is true for those, and `start`/`end` are then `null`; otherwise they are local times without a zone (`YYYY-MM-DDTHH:MM`), the date being another day for an event that starts or ends on another day. `color` is the calendar's colour in Dingen's light palette, `colorName` its name. From the app's last calendar answer (kept offline). |
+| `projects` | The projects planned for today, as Today shows them above the tasks. |
+| `tasks` | The tasks of the day, then those of This Evening, each in Today's order (spec/entities.md §6.2): exactly the order of the window. |
+| `tasks[].evening` | In This Evening. A stored morning or afternoon reads as none. |
+| `tasks[].overdue` | The deadline has passed (`deadline` < `date`). |
+| `tasks[].project`, `area` | Names, or `null`; `area` is the task's own or its project's. |
+| `tasks[].checklist` | `{done, total}`, or `null` without a checklist. |
+| `tasks[].reminder` | The time (`HH:MM`) of a reminder today, or `null`. |
+| `tasks[].repeats` | An instance of a repeating task. |
+
+## `dingen complete <id>` and `dingen reopen <id>`
+
+The same as the task's checkbox: the core's rules (a repeating task makes
+its next instance; reopening takes back an untouched next one), written to
+the replica and pushed. When the app runs, it is the checkbox itself (the
+task lingers 4 s in the window, and the worker pushes 300 ms later). When it
+does not run, this command writes and syncs for at most 3 seconds.
+
+The completion sound plays when the setting is on (and the desktop is not
+on Do Not Disturb): it is the user's own check-off in this client
+(spec/entities.md §11). Reopening never sounds.
+
+```json
+{"version":1,"ok":true,"id":"01M8…","status":"completed","changed":true,"pushed":true}
+```
+
+`changed` is `false` (and the exit code 0) when the task was already as
+asked. `pushed` is `true` when this command's own sync reached the server,
+`false` when it did not (the change waits in the replica and goes with the
+next sync), and `null` when the running app does it.
+
+## `dingen open`
+
+Brings up the window (and starts the app when it does not run), on Today or
+on one task. Answers `{"version":1,"ok":true}`.

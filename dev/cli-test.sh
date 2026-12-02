@@ -1,0 +1,104 @@
+#!/bin/bash
+# Tries the command line (docs/cli.md) end to end, with nothing of the
+# desktop: in a user and network namespace (loopback only), with its own
+# D-Bus session, folders, HOME and stand-in keyring, on a Broadway display of
+# its own, against a Dingen server it starts on 8183 and fills with seed.py.
+# The debug build with the test application id; first while the app does not
+# run (each command is then the only instance), then with the app running in
+# the background (each command goes to it over D-Bus).
+#
+#   cargo build -j2 && dev/cli-test.sh <work dir>
+#
+# Needs a built Dingen server in DINGEN_SERVER_REPO (default ~/Projects/dingen-app).
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+work=$(realpath -m "${1:?usage: dev/cli-test.sh <work dir>}")
+server_repo=${DINGEN_SERVER_REPO:-$HOME/Projects/dingen-app}
+[ -x "$repo/target/debug/dingen" ] || { echo "build first: cargo build -j2"; exit 1; }
+mkdir -p "$work"
+
+if [ "${DINGEN_IN_NAMESPACE:-}" != 1 ]; then
+  exec unshare -rn env DINGEN_IN_NAMESPACE=1 DINGEN_SERVER_REPO="$server_repo" "$0" "$work"
+fi
+
+ip link set lo up
+run=$(mktemp -d /tmp/dgcli.XXXX)            # short: socket paths have a limit
+pids=()
+stop() {
+  for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done
+  wait 2>/dev/null || true
+  rm -rf "$run"
+}
+trap stop EXIT
+
+data="$work/server"; rm -rf "$data"; mkdir -p "$data"
+(cd "$server_repo/apps/server" && exec env PORT=8183 DATA_DIR="$data" node dist/index.js >"$work/server.log" 2>&1) &
+pids+=($!)
+for _ in $(seq 1 80); do curl -sf localhost:8183/api/health >/dev/null && break; sleep 0.25; done
+curl -sf -X POST localhost:8183/api/auth/register -H 'content-type: application/json' \
+  -d '{"email":"test@example.com","password":"correct horse battery"}' >/dev/null
+python3 -I "$repo/dev/screen/seed.py" >/dev/null
+
+home="$work/home"; rm -rf "$home"; mkdir -p "$home/config/dingen" "$home/data" "$home/state" "$home/cache"
+# Signed in the way the app keeps it: session.json and the token in the
+# stand-in keyring (dev/screen/bin/secret-tool).
+python3 -I - "$home" <<'EOF'
+import sys, json, urllib.request, http.cookiejar
+home = sys.argv[1]
+jar = http.cookiejar.CookieJar()
+op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+req = urllib.request.Request("http://localhost:8183/api/auth/login", method="POST",
+    data=json.dumps({"email": "test@example.com", "password": "correct horse battery"}).encode())
+req.add_header("content-type", "application/json")
+user = json.loads(op.open(req).read())["user"]
+token = next(c.value for c in jar if c.name == "dingen_session")
+server = "http://localhost:8183"
+json.dump({"server": server, "email": user["email"], "userId": user["id"]},
+          open(f"{home}/config/dingen/session.json", "w"))
+open(f"{home}/secrets", "w").write(f"application dingen server {server} user {user['id']} \t{token}\n")
+EOF
+
+XDG_RUNTIME_DIR="$run" gtk4-broadwayd --address 127.0.0.1 --port 18131 :31 >"$work/broadway.log" 2>&1 &
+pids+=($!)
+sleep 1
+
+cat > "$run/inside.sh" <<'EOF'
+#!/bin/bash
+# Inside the D-Bus session: the commands, without and with the running app.
+set -u
+d() { "$DINGEN" "$@"; echo "exit $?"; }
+first_task() { python3 -I -c 'import json,sys; t=json.load(sys.stdin)["tasks"]; print(t[0]["id"] if t else "")'; }
+echo "== not running: today --json"
+d today --json | tee "$WORK/today-alone.json" | head -c 600; echo
+id=$("$DINGEN" today --json | first_task)
+echo "== not running: complete $id"; d complete "$id"
+echo "== not running: complete again (nothing to do)"; d complete "$id"
+echo "== not running: reopen"; d reopen "$id"
+echo "== not running: unknown id"; d complete NOPE
+echo "== usage"; d today; d complete
+echo "== start the app in the background"
+"$DINGEN" --background >"$WORK/app.log" 2>&1 &
+app=$!
+sleep 4
+echo "== running: today --json"
+d today --json | tee "$WORK/today-running.json" | head -c 300; echo
+echo "== running: complete $id"; d complete "$id"
+echo "== running: reopen"; d reopen "$id"
+echo "== running: open"; d open
+echo "== running: a dingen:// link still opens the task"; d "dingen://task/$id"
+echo "== running: a plain second start"; d
+sleep 1
+kill "$app" 2>/dev/null; wait "$app" 2>/dev/null
+echo "== signed out"
+mv "$XDG_CONFIG_HOME/dingen/session.json" "$XDG_CONFIG_HOME/dingen/session.json.off"
+d today --json
+mv "$XDG_CONFIG_HOME/dingen/session.json.off" "$XDG_CONFIG_HOME/dingen/session.json"
+EOF
+chmod +x "$run/inside.sh"
+env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
+  XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:31 \
+  HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
+  XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
+  XDG_CACHE_HOME="$home/cache" DINGEN_APP_ID=io.github.kleijnict.Dingen.Test \
+  DINGEN="$repo/target/debug/dingen" WORK="$work" \
+  timeout 120 dbus-run-session -- "$run/inside.sh" 2>&1 | grep -v -E "dbus-daemon|portal|xdph|fusermount|fuse init|wayland|^$|Gdk-WARNING|broadway server"

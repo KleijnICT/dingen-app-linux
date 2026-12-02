@@ -12,6 +12,8 @@ async-channel = "2"
 # The shared core, pinned to a tag of dingen-app-tui (README, "The core").
 dingen-core = { git = "https://github.com/KleijnICT/dingen-app-tui", tag = "core-v1.0.0-beta.5" }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
+# ApplicationCommandLine::print_literal (GLib 2.80) for the command line (src/cli.rs).
+gio = { version = "0.22", features = ["v2_80"] }
 # Loads libcanberra for the completion sound at run time (src/sound.rs).
 libloading = "0.8"
 qrcode = { version = "0.14", default-features = false }

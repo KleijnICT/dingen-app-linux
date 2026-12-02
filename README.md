@@ -264,6 +264,16 @@ back in (merging, the newest change wins). Importing from TickTick, Todoist
 or CSV is the `dingen-import` command-line tool of the main repository, not
 a part of this app.
 
+## Command line
+
+For other programs, such as the Omarchy bar plugin: `dingen today --json`
+(Today as JSON), `dingen complete <id>` and `dingen reopen <id>` (as the
+checkbox does, with the completion sound when it is on), and `dingen open
+[today | task <id>]`. They use the app's session and replica: a running app
+answers over D-Bus, otherwise the command does it alone. The format, the exit
+codes and how it works are in [`docs/cli.md`](docs/cli.md);
+`dev/cli-test.sh` tries it all against a server of its own.
+
 ## Where things are kept
 
 - The replica: `~/.local/share/dingen/<server>-<user>.db`, one file per user

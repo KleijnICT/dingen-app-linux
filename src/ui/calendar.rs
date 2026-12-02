@@ -17,7 +17,7 @@ const DAYS: i64 = 14;
 
 /// The last answer of `GET /api/calendars/events`.
 #[derive(Debug, Clone, Default)]
-pub(super) struct CalendarData {
+pub(crate) struct CalendarData {
     /// `(id, name, color, area)` of every calendar.
     pub calendars: Vec<(String, String, Option<String>, Option<String>)>,
     pub events: Vec<Event>,
@@ -25,7 +25,7 @@ pub(super) struct CalendarData {
 }
 
 impl CalendarData {
-    pub(super) fn read(answer: &Value) -> CalendarData {
+    pub(crate) fn read(answer: &Value) -> CalendarData {
         let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
         CalendarData {
             calendars: answer["calendars"]
@@ -72,6 +72,16 @@ impl CalendarData {
             .cloned()
             .collect()
     }
+}
+
+/// The kept answer for a session, for `dingen today --json` without a window.
+pub(crate) fn kept(session: &crate::session::Session) -> CalendarData {
+    std::fs::read_to_string(cache_file(session))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .as_ref()
+        .map(CalendarData::read)
+        .unwrap_or_default()
 }
 
 /// Where the last answer is kept: next to the replica.
