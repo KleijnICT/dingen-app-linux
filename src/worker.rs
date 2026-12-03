@@ -588,7 +588,10 @@ mod tests {
         worker.network(false);
         worker.sync();
         worker.rest(7, Box::new(|api| api.me_full()));
-        assert!(started.elapsed() < std::time::Duration::from_millis(500), "no attempt");
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(500),
+            "no attempt"
+        );
         let mut statuses = vec![];
         let mut rest = None;
         while let Ok(event) = received.try_recv() {
