@@ -546,7 +546,9 @@ impl Ui {
             // back confirms them (`unconfirmed`).
             let seq = self.writes_sent.get() + 1;
             self.writes_sent.set(seq);
-            for (entity_type, id, fields) in edit::field_changes(&ops) {
+            let now = dingen_core::dates::instant_from_ms(dingen_core::hlc::wall_now());
+            let changes = edit::field_changes(&self.account.borrow(), &today(), &now, &ops);
+            for (entity_type, id, fields) in changes {
                 self.account.borrow_mut().change(&entity_type, &id, &fields);
                 self.unconfirmed.borrow_mut().push((seq, entity_type, id, fields));
             }

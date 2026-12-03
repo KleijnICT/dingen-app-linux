@@ -36,28 +36,28 @@ pub enum Op {
 
 /// The changed fields among these operations, `(type, id, fields)`: what the
 /// window shows at once, before the worker has written them (offline-first:
-/// a title typed never waits for the network).
-pub fn field_changes(ops: &[Op]) -> Vec<(String, String, Obj)> {
-    ops.iter()
-        .filter_map(|op| match op {
-            Op::Change {
-                entity_type,
-                id,
-                fields,
-            } => Some((entity_type.to_string(), id.clone(), fields.clone())),
-            Op::Write(Write::Change {
+/// a title typed, a task moved, completed or deleted never waits for the
+/// network or a sync in progress). Each operation is worked out by the core
+/// against the account as the ones before it leave it, as the worker does;
+/// what it creates (a repeat's next task) comes from the worker.
+pub fn field_changes(account: &Account, today: &str, now: &str, ops: &[Op]) -> Vec<(String, String, Obj)> {
+    let mut current = account.clone();
+    let mut changes = vec![];
+    for op in ops {
+        let writes = writes(&current, today, now, op, &mut dingen_core::ids::ulid);
+        for write in &writes {
+            if let Write::Change {
                 entity_type,
                 entity_id,
                 fields,
-            }) => Some((entity_type.clone(), entity_id.clone(), fields.clone())),
-            // The task's own fields; what its template follows comes from
-            // the worker.
-            Op::Act(Action::ChangeTask { task_id, fields }) => {
-                Some(("task".to_string(), task_id.clone(), fields.clone()))
+            } = write
+            {
+                changes.push((entity_type.clone(), entity_id.clone(), fields.clone()));
             }
-            _ => None,
-        })
-        .collect()
+        }
+        actions::apply(&mut current, &writes);
+    }
+    changes
 }
 
 pub fn obj(value: Value) -> Obj {
@@ -850,23 +850,41 @@ mod tests {
 
     #[test]
     fn field_changes_show_at_once() {
+        let replica = seeded();
+        let account = replica.account().unwrap();
+        let open: Vec<String> = account
+            .tasks
+            .iter()
+            .filter(|t| !t.deleted && t.is_open())
+            .map(|t| t.id.clone())
+            .take(3)
+            .collect();
         let ops = vec![
-            change("task", "T1", json!({ "title": "Buy milk" })),
-            Op::Write(Write::Change {
-                entity_type: "task".into(),
-                entity_id: "T2".into(),
-                fields: obj(json!({ "notes": "Oat" })),
+            change_task(&open[0], json!({ "title": "Buy milk" })),
+            Op::Act(Action::MoveTask {
+                task_id: open[1].clone(),
+                target: MoveTarget::When {
+                    when: When::Date(TODAY.into()),
+                    daypart: Some(Some("evening".into())),
+                },
             }),
-            Op::Act(Action::ToggleTask { task_id: "T3".into() }),
-            change_task("T4", json!({ "title": "Call Mum" })),
+            Op::Act(Action::DeleteTask {
+                task_id: open[2].clone(),
+            }),
         ];
-        let changes = field_changes(&ops);
-        assert_eq!(changes.len(), 3, "completing waits for the core");
-        assert_eq!(changes[2].1, "T4");
-        assert_eq!(changes[2].2["title"], "Call Mum");
-        assert_eq!(changes[0].1, "T1");
-        assert_eq!(changes[0].2["title"], "Buy milk");
-        assert_eq!(changes[1].0, "task");
+        let mut shown = account.clone();
+        for (entity_type, id, fields) in field_changes(&account, TODAY, "2026-11-26T10:00:00.000Z", &ops) {
+            shown.change(&entity_type, &id, &fields);
+        }
+        assert_eq!(shown.task(&open[0]).unwrap().title, "Buy milk");
+        let moved = shown.task(&open[1]).unwrap();
+        assert_eq!(moved.when, When::Date(TODAY.into()));
+        assert_eq!(
+            moved.daypart.as_deref(),
+            Some("evening"),
+            "a drop into This Evening shows at once"
+        );
+        assert!(shown.task(&open[2]).unwrap().deleted, "a delete shows at once");
     }
 
     #[test]

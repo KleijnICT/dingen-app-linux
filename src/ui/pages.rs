@@ -229,6 +229,7 @@ impl Ui {
         clear(&self.content);
         clear(&self.crumb);
         self.rows.borrow_mut().clear();
+        self.drop_spots.borrow_mut().clear();
         let page = self.page.borrow().clone();
         let lists = views::task_lists(account, today);
         let projects = views::project_lists(account, today);

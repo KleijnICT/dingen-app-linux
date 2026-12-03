@@ -614,6 +614,19 @@ button.tag-remove { padding: 0 0 0 2px; min-width: 0; min-height: 0; }
 /* Drag and drop. */
 .dragging { opacity: 0.35; }
 .drop-over { background: alpha(@dg_accent, 0.12); border-radius: 8px; }
+/* Where a dragged row lands: a line in the gap above or below a row (the
+   rows of the list are 2px apart), as the web app opens a gap there. */
+box.drop-before,
+box.drop-after { border-radius: 0; }
+box.drop-before { box-shadow: inset 0 2px 0 0 @dg_accent; }
+box.drop-after { box-shadow: inset 0 -2px 0 0 @dg_accent; }
+/* A project, area or list in the sidebar a drop lands in: lit up more than
+   on a hover, and with a ring, also over a flat button's own background. */
+button.nav-item.drop-over,
+button.nav-item.drop-over:hover {
+  background: alpha(@dg_accent, 0.22);
+  box-shadow: inset 0 0 0 2px @dg_accent;
+}
 
 /* --- The sidebar: rail, folding, resizing, foot --- */
 .sidebar.rail .sidebar-list { padding: 12px 0; }

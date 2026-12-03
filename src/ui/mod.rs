@@ -147,6 +147,11 @@ struct Ui {
     /// from the worker has that write: shown at once, and again over an
     /// account the worker sent before it got to them (a sync that waited).
     unconfirmed: RefCell<Vec<(u64, String, String, dingen_core::model::Obj)>>,
+    /// The rows and headings of the list that take a drop, for a drop
+    /// between or below them.
+    drop_spots: RefCell<Vec<(glib::WeakRef<gtk::Widget>, rows::Spot)>>,
+    /// Where a drop would land now, and how that is shown.
+    drop_mark: RefCell<Option<(gtk::Widget, &'static str)>>,
     /// Reminders are sent up to this moment (`YYYY-MM-DD HH:MM`, local).
     reminded_until: RefCell<String>,
     /// Open sheets; while there are any, drawing waits (`dirty`).
@@ -924,6 +929,8 @@ pub fn build(app: &adw::Application, show: bool) {
         made: RefCell::new(vec![]),
         writes_sent: Cell::new(0),
         unconfirmed: RefCell::new(vec![]),
+        drop_spots: RefCell::new(vec![]),
+        drop_mark: RefCell::new(None),
         reminded_until: RefCell::new(String::new()),
         sheets_open: Cell::new(0),
         dirty: Cell::new(false),
@@ -976,6 +983,8 @@ pub fn build(app: &adw::Application, show: bool) {
     ui.new_list_slot.append(&new_list);
     ui.connect_grip(&sidebar_grip, crate::layout::Edge::Right);
     ui.connect_grip(&panel_grip, crate::layout::Edge::Left);
+    // A drop between the rows of the list, or below the last one.
+    ui.gap_target(clamp.upcast_ref());
 
     ui.start_reminders(app);
 

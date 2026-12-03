@@ -76,14 +76,25 @@ fn password_form(ui: &Rc<Ui>, has_password: bool) -> gtk::Widget {
         form.append(&current);
     }
     form.append(&next);
+    // Changing a password signs out the other devices too, unless the user
+    // says not to (decided 3 Dec 2026, D2; spec/api.md §3.2).
+    let others = gtk::CheckButton::with_label(tr("Also sign out on your other devices"));
+    others.set_widget_name("account:sign-out-others");
+    others.set_active(true);
+    if has_password {
+        form.append(&others);
+        form.append(&hint(tr("Other browsers and the apps on your phone and computer will ask for the new password. You stay signed in here. Agents and Claude connections keep working; you manage them under Agents.")));
+    }
     let save = gtk::Button::with_label(tr("Save password"));
     save.add_css_class("button-primary");
     save.set_halign(gtk::Align::Start);
     save.set_widget_name("account:save-password");
     form.append(&save);
     let line = status_line();
+    line.set_widget_name("account:password-said");
     form.append(&line);
     let (ui, current2, next2, line2) = (ui.clone(), current.clone(), next.clone(), line.clone());
+    let others2 = others.clone();
     let submit = move || {
         let (old, new) = (current2.text().to_string(), next2.text().to_string());
         if new.chars().count() < 8 {
@@ -94,16 +105,22 @@ fn password_form(ui: &Rc<Ui>, has_password: bool) -> gtk::Widget {
             );
         }
         let (current3, next3, line3) = (current2.clone(), next2.clone(), line2.clone());
+        let sign_out = has_password && others2.is_active();
         ui.rest(
             move |api| {
-                api.change_password(has_password.then_some(old.as_str()), &new)
-                    .map(|_| Value::Null)
+                let mut body = serde_json::json!({ "password": new });
+                if has_password {
+                    body["currentPassword"] = old.clone().into();
+                    body["signOutOthers"] = sign_out.into();
+                }
+                api.call("POST", "/api/auth/password", Some(&body))
             },
             move |result| match result {
-                Ok(_) => {
+                Ok(answer) => {
                     current3.set_text("");
                     next3.set_text("");
-                    say(&line3, Some(tr("Password saved.")), false);
+                    let text = saved_text(answer["signedOut"].as_u64().unwrap_or(0));
+                    say(&line3, Some(&text), false);
                 }
                 Err(e) => {
                     let wrong = matches!(&e, dingen_core::api::ApiError::Refused { error, .. } if error == "invalid_credentials");
@@ -121,6 +138,15 @@ fn password_form(ui: &Rc<Ui>, has_password: bool) -> gtk::Widget {
     save.connect_clicked(move |_| on_click());
     next.connect_activate(move |_| submit());
     form.upcast()
+}
+
+/// What saving a new password says: how many other devices were signed out.
+fn saved_text(signed_out: u64) -> String {
+    match signed_out {
+        0 => tr("Password saved.").to_string(),
+        1 => tr("Password saved. Signed out on 1 other device.").to_string(),
+        n => tr("Password saved. Signed out on {n} other devices.").replace("{n}", &n.to_string()),
+    }
 }
 
 /// What the two-step part shows.

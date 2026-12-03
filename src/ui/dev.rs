@@ -17,6 +17,14 @@
 //! - `action:win.sync` activates an action; `action:win.go=today` with a string
 //! - `drag:row:<id>>sidebar:today` drops what a widget drags on another
 //!   widget (add ` below` to drop on its lower half)
+//! - `gap:row:<id>>row:<id>+20` drops it in the list that many pixels below
+//!   the top of a widget (between rows, or under the last one)
+//! - `answer:move` answers the question on screen, and prints it
+//! - `row:@<title>` (any `<prefix>@<text>`) in `drag:`, `gap:` and `class:`
+//!   names a widget by the text it shows
+//! - `class:row:@<title>=drop-after` puts a style class on a widget (to see a
+//!   mark of a drag that a pointer would show)
+//! - `names:row:` prints the names of the shown widgets that start so, in order
 //! - `calendar:2026-12-01` picks a day in the calendar on screen
 //! - `rightclick:#row:<id>` opens the menu of a right click
 //! - `select:#who=2` picks the item at that place in a drop-down
@@ -40,12 +48,26 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 type Drop = Rc<dyn Fn(&str, bool)>;
+/// A drop in the list at a height.
+type Gap = Rc<dyn Fn(&str, f64)>;
 
 thread_local! {
     /// What each draggable widget carries, and what each drop target does,
     /// by widget name; filled while drawing.
     static SOURCES: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
     static TARGETS: RefCell<HashMap<String, Drop>> = RefCell::new(HashMap::new());
+    /// A drop in the list at a height, and the list.
+    static GAP: RefCell<Option<(gtk::Widget, Gap)>> = const { RefCell::new(None) };
+    /// The question on screen.
+    static DIALOG: RefCell<Option<adw::AlertDialog>> = const { RefCell::new(None) };
+}
+
+pub(super) fn register_gap(area: &gtk::Widget, drop: Gap) {
+    GAP.with(|g| *g.borrow_mut() = Some((area.clone(), drop)));
+}
+
+pub(super) fn register_dialog(dialog: &adw::AlertDialog) {
+    DIALOG.with(|d| *d.borrow_mut() = Some(dialog.clone()));
 }
 
 pub(super) fn register_source(name: &str, payload: &str) {
@@ -58,6 +80,28 @@ pub(super) fn register_target(name: &str, drop: Drop) {
     if !name.is_empty() {
         TARGETS.with(|t| t.borrow_mut().insert(name.to_string(), drop));
     }
+}
+
+/// A widget name, where `<prefix>@<title>` names the widget whose name
+/// starts with the prefix and that shows that text, as `row:@Call Mum` or
+/// `nav:@Garden makeover` (ids differ on every start of a demo server).
+fn resolve(window: &gtk::Window, name: &str) -> Result<String, String> {
+    let Some((prefix, title)) = name.split_once('@') else {
+        return Ok(name.to_string());
+    };
+    let mut all = vec![];
+    descendants(window.upcast_ref(), &mut all);
+    all.iter()
+        .filter(|w| w.widget_name().starts_with(prefix) && w.is_mapped())
+        .find(|widget| {
+            let mut inside = vec![];
+            descendants(widget, &mut inside);
+            inside
+                .iter()
+                .any(|w| w.downcast_ref::<gtk::Label>().is_some_and(|l| l.text() == title))
+        })
+        .map(|widget| widget.widget_name().to_string())
+        .ok_or_else(|| format!("nothing {prefix}… shows {title:?}"))
 }
 
 /// Every descendant of a widget, depth first, visible ones only.
@@ -230,6 +274,8 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 Some(to) => (to, true),
                 None => (to, false),
             };
+            let (from, to) = (resolve(window, from)?, resolve(window, to)?);
+            let (from, to) = (from.as_str(), to.as_str());
             let payload = SOURCES
                 .with(|s| s.borrow().get(from).cloned())
                 .ok_or_else(|| format!("nothing drags as {from:?}"))?;
@@ -237,6 +283,48 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 .with(|t| t.borrow().get(to).cloned())
                 .ok_or_else(|| format!("nothing takes drops as {to:?}"))?;
             drop(&payload, below);
+        }
+        "gap" => {
+            let (from, to) = rest.split_once('>').ok_or("gap:<from>><widget>+<pixels>")?;
+            let (to, offset) = to.rsplit_once('+').ok_or("gap:<from>><widget>+<pixels>")?;
+            let offset: f32 = offset.parse().map_err(|_| "pixels as a number")?;
+            let (from, to) = (resolve(window, from)?, resolve(window, to)?);
+            let (from, to) = (from.as_str(), to.as_str());
+            let payload = SOURCES
+                .with(|s| s.borrow().get(from).cloned())
+                .ok_or_else(|| format!("nothing drags as {from:?}"))?;
+            let (area, drop) = GAP.with(|g| g.borrow().clone()).ok_or("no list takes drops")?;
+            let widget = named(&format!("#{to}"))?;
+            let bounds = widget.compute_bounds(&area).ok_or("not in the list")?;
+            drop(&payload, f64::from(bounds.y() + offset));
+        }
+        "class" => {
+            let (name, class) = rest.split_once('=').ok_or("class:<widget>=<class>")?;
+            let widget = if name.contains('@') {
+                named(&format!("#{}", resolve(window, name)?))?
+            } else {
+                named(name)?
+            };
+            widget.add_css_class(class);
+        }
+        "names" => {
+            let mut all = vec![];
+            descendants(window.upcast_ref(), &mut all);
+            let names: Vec<String> = all
+                .iter()
+                .filter(|w| w.is_mapped())
+                .map(|w| w.widget_name().to_string())
+                .filter(|n| n.starts_with(rest))
+                .collect();
+            eprintln!("dev: names {rest} {}", names.join(" "));
+        }
+        "answer" => {
+            let dialog = DIALOG
+                .with(|d| d.borrow_mut().take())
+                .ok_or("no question on screen")?;
+            eprintln!("dev: asked {}", dialog.heading().unwrap_or_default());
+            dialog.emit_by_name::<()>("response", &[&rest]);
+            dialog.force_close();
         }
         "key" => {
             let (name, key) = rest.split_once('=').ok_or("key:<widget>=<key>")?;

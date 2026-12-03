@@ -518,6 +518,7 @@ impl Ui {
     /// a place to drop, wherever they are now (the lists may have been drawn
     /// again while dragging).
     pub(super) fn end_drag(&self) {
+        self.drop_mark.borrow_mut().take();
         self.show_drop_zones(false);
         clear_drag_marks(self.window.upcast_ref());
     }
@@ -531,24 +532,29 @@ impl Ui {
         }
     }
 
-    /// Makes a widget a place to drop on.
+    /// Makes a widget a place to drop on. While something is dragged over
+    /// it, a row shows a line where it would land (above or below it, as
+    /// the web app's rows make room there); a heading or a sidebar item
+    /// lights up as a whole.
     pub(super) fn drop_target(self: &Rc<Self>, widget: &impl IsA<gtk::Widget>, spot: Spot) {
         let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
         let widget_ref = widget.as_ref().clone();
-        target.connect_enter(move |target, _, _| {
-            if let Some(widget) = target.widget() {
-                widget.add_css_class("drop-over");
-            }
+        let lined = matches!(spot, Spot::Row { .. } | Spot::Item { .. });
+        let (ui, w) = (self.clone(), widget_ref.clone());
+        target.connect_enter(move |_, _, y| {
+            ui.mark_drop(Some((&w, drop_mark(lined, below(&w, y)))));
             gdk::DragAction::MOVE
         });
-        target.connect_leave(|target| {
-            if let Some(widget) = target.widget() {
-                widget.remove_css_class("drop-over");
-            }
+        let (ui, w) = (self.clone(), widget_ref.clone());
+        target.connect_motion(move |_, _, y| {
+            ui.mark_drop(Some((&w, drop_mark(lined, below(&w, y)))));
+            gdk::DragAction::MOVE
         });
+        let (ui, w) = (self.clone(), widget_ref.clone());
+        target.connect_leave(move |_| ui.unmark_drop(&w));
         let (ui, spot2) = (self.clone(), spot.clone());
         target.connect_drop(move |_, value, _, y| {
-            let below = y > f64::from(widget_ref.height()) / 2.0;
+            let below = below(&widget_ref, y);
             ui.end_drag();
             let Ok(payload) = value.get::<String>() else {
                 return false;
@@ -560,6 +566,13 @@ impl Ui {
             true
         });
         widget.add_controller(target);
+        // Rows and headings in the list: also found from the space between
+        // and below them (`gap_target`).
+        if matches!(spot, Spot::Row { .. } | Spot::GroupEnd(_)) {
+            self.drop_spots
+                .borrow_mut()
+                .push((widget.as_ref().downgrade(), spot.clone()));
+        }
         #[cfg(debug_assertions)]
         {
             let (ui, name) = (self.clone(), widget.as_ref().widget_name().to_string());
@@ -567,6 +580,118 @@ impl Ui {
                 &name,
                 Rc::new(move |payload: &str, below: bool| ui.drop_payload(payload, &spot, below)),
             );
+        }
+    }
+
+    /// The list takes a drop between its rows and below the last one too:
+    /// it lands next to the nearest row (or in the group of the heading
+    /// above), with the same line as on the row itself.
+    pub(super) fn gap_target(self: &Rc<Self>, area: &gtk::Widget) {
+        let target = gtk::DropTarget::new(glib::Type::STRING, gdk::DragAction::MOVE);
+        let (ui, a) = (self.clone(), area.clone());
+        let hover = move |y: f64| match ui.gap_spot(&a, y) {
+            Some((widget, spot, below)) => {
+                let lined = matches!(spot, Spot::Row { .. });
+                ui.mark_drop(Some((&widget, drop_mark(lined, below))));
+                gdk::DragAction::MOVE
+            }
+            None => {
+                ui.mark_drop(None);
+                gdk::DragAction::empty()
+            }
+        };
+        let hover = Rc::new(hover);
+        let h = hover.clone();
+        target.connect_enter(move |_, _, y| h(y));
+        target.connect_motion(move |_, _, y| hover(y));
+        let ui = self.clone();
+        target.connect_leave(move |_| ui.mark_drop(None));
+        let (ui, a) = (self.clone(), area.clone());
+        target.connect_drop(move |_, value, _, y| {
+            let spot = ui.gap_spot(&a, y);
+            ui.end_drag();
+            let (Some((_, spot, below)), Ok(payload)) = (spot, value.get::<String>()) else {
+                return false;
+            };
+            let ui = ui.clone();
+            glib::idle_add_local_once(move || ui.drop_payload(&payload, &spot, below));
+            true
+        });
+        area.add_controller(target);
+        #[cfg(debug_assertions)]
+        {
+            let (ui, a) = (self.clone(), area.clone());
+            dev::register_gap(
+                area,
+                Rc::new(move |payload: &str, y: f64| {
+                    if let Some((_, spot, below)) = ui.gap_spot(&a, y) {
+                        ui.drop_payload(payload, &spot, below);
+                    }
+                }),
+            );
+        }
+    }
+
+    /// The row or heading a drop at `y` (in `area`) belongs to, and whether
+    /// it lands below it: after the nearest one above; before the first row
+    /// of a group when just under its heading; before the first of all
+    /// above everything.
+    fn gap_spot(&self, area: &gtk::Widget, y: f64) -> Option<(gtk::Widget, Spot, bool)> {
+        let mut places: Vec<(f32, gtk::Widget, Spot)> = self
+            .drop_spots
+            .borrow()
+            .iter()
+            .filter_map(|(w, spot)| {
+                let w = w.upgrade()?;
+                if !w.is_drawable() || !w.is_ancestor(area) {
+                    return None;
+                }
+                let bounds = w.compute_bounds(area)?;
+                Some((bounds.y(), w, spot.clone()))
+            })
+            .collect();
+        places.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let y = y as f32;
+        let Some(at) = places.iter().rposition(|p| p.0 <= y) else {
+            let (_, w, spot) = places.into_iter().next()?;
+            return Some((w, spot, false));
+        };
+        if let Spot::GroupEnd(group) = &places[at].2 {
+            if let Some((_, w, Spot::Row { group: of, id })) = places.get(at + 1) {
+                if Rc::ptr_eq(group, of) {
+                    let spot = Spot::Row {
+                        group: of.clone(),
+                        id: id.clone(),
+                    };
+                    return Some((w.clone(), spot, false));
+                }
+            }
+        }
+        let (_, w, spot) = places.swap_remove(at);
+        Some((w, spot, true))
+    }
+
+    /// Marks where a drop would land; one place at a time.
+    fn mark_drop(&self, mark: Option<(&gtk::Widget, &'static str)>) {
+        let mut marked = self.drop_mark.borrow_mut();
+        if let (Some((old, class)), Some((new, to))) = (marked.as_ref(), mark) {
+            if old == new && *class == to {
+                return;
+            }
+        }
+        if let Some((old, class)) = marked.take() {
+            old.remove_css_class(class);
+        }
+        if let Some((widget, class)) = mark {
+            widget.add_css_class(class);
+            *marked = Some((widget.clone(), class));
+        }
+    }
+
+    fn unmark_drop(&self, widget: &gtk::Widget) {
+        let is_it = self.drop_mark.borrow().as_ref().is_some_and(|(w, _)| w == widget);
+        if is_it {
+            self.mark_drop(None);
         }
     }
 
@@ -597,9 +722,13 @@ impl Ui {
         let (kind, id) = payload.split_once(':').unwrap_or(("", ""));
         let account = self.account.borrow().clone();
         let today = today();
+        let mut question = None;
         let ops = match (kind, spot) {
             ("task", spot) => {
                 let moving = self.dragged(id);
+                if let Spot::Row { group, .. } | Spot::GroupEnd(group) = spot {
+                    question = move_question(&account, &moving, group);
+                }
                 match spot {
                     Spot::Row { group, id: over } => {
                         if moving.contains(over) {
@@ -659,7 +788,110 @@ impl Ui {
             }
             _ => return,
         };
-        self.write(ops);
+        match question {
+            Some(question) => self.ask_to_move(&question, ops),
+            None => {
+                self.write(ops);
+                // It shows where it landed at once, not when the worker is done.
+                self.render();
+            }
+        }
+    }
+
+    /// A drop that would put tasks in another project or area asks first
+    /// (decided 3 Dec 2026, D1); Cancel leaves them where they were.
+    fn ask_to_move(self: &Rc<Self>, question: &str, ops: Vec<Op>) {
+        let dialog = adw::AlertDialog::new(Some(question), None);
+        dialog.add_responses(&[("cancel", tr("Cancel")), ("move", tr("Move"))]);
+        dialog.set_response_appearance("move", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("move"));
+        dialog.set_close_response("cancel");
+        dialog.set_widget_name("dialog:move");
+        let ui = self.clone();
+        dialog.connect_response(None, move |_, response| {
+            if response == "move" {
+                ui.write(ops.clone());
+                ui.render();
+            }
+        });
+        dialog.present(Some(&self.window));
+        #[cfg(debug_assertions)]
+        dev::register_dialog(&dialog);
+    }
+}
+
+/// Whether a task is in the project or area of a group already.
+type InIt = Box<dyn Fn(&dingen_core::model::Task) -> bool>;
+
+/// The question for tasks dropped in a group of another project or area:
+/// `None` when the group is no project or area, or every task that comes
+/// from elsewhere is in it already (then the drop only changes an order or
+/// the evening).
+fn move_question(account: &Account, moving: &[String], group: &Group) -> Option<String> {
+    let (place, in_it): (String, InIt) = match group.target.as_ref()? {
+        MoveTarget::Project { project_id, .. } => {
+            let title = account
+                .project(project_id)
+                .map(|p| p.title.as_str())
+                .unwrap_or("");
+            let id = project_id.clone();
+            (
+                title_or(title, "New project"),
+                Box::new(move |t: &dingen_core::model::Task| t.project_id.as_deref() == Some(id.as_str())),
+            )
+        }
+        MoveTarget::Area { area_id } => {
+            let title = account.area(area_id).map(|a| a.title.as_str()).unwrap_or("");
+            let id = area_id.clone();
+            (
+                title_or(title, "New area"),
+                Box::new(move |t: &dingen_core::model::Task| {
+                    t.project_id.is_none() && t.area_id.as_deref() == Some(id.as_str())
+                }),
+            )
+        }
+        MoveTarget::None => (
+            String::new(),
+            Box::new(|t: &dingen_core::model::Task| t.project_id.is_none() && t.area_id.is_none()),
+        ),
+        MoveTarget::When { .. } => return None,
+    };
+    let out = matches!(group.target, Some(MoveTarget::None));
+    let leaving: Vec<&dingen_core::model::Task> = moving
+        .iter()
+        .filter(|id| !group.rows.contains(id))
+        .filter_map(|id| account.task(id))
+        .filter(|t| !in_it(t))
+        .collect();
+    // The words are the web app's (spec/entities.md §11, "Dropping on
+    // another group").
+    let question = match (leaving.as_slice(), out) {
+        ([], _) => return None,
+        ([task], false) if moving.len() == 1 => {
+            tr("Move \"{task}\" to {target}?").replace("{task}", &title_or(&task.title, "Untitled"))
+        }
+        ([task], true) if moving.len() == 1 => tr("Move \"{task}\" out of its project or area?")
+            .replace("{task}", &title_or(&task.title, "Untitled")),
+        (_, false) => tr("Move {n} tasks to {target}?").replace("{n}", &moving.len().to_string()),
+        (_, true) => {
+            tr("Move {n} tasks out of their project or area?").replace("{n}", &moving.len().to_string())
+        }
+    };
+    Some(question.replace("{target}", &place))
+}
+
+/// Whether a drop at `y` on `widget` lands below it.
+fn below(widget: &gtk::Widget, y: f64) -> bool {
+    y > f64::from(widget.height()) / 2.0
+}
+
+/// The mark of a place to drop: a line above or below a row, or the whole
+/// of a heading or a sidebar item.
+fn drop_mark(lined: bool, below: bool) -> &'static str {
+    match (lined, below) {
+        (false, _) => "drop-over",
+        (true, false) => "drop-before",
+        (true, true) => "drop-after",
     }
 }
 
@@ -674,7 +906,7 @@ pub(super) fn screen_order(rows: &[String], ids: &[String]) -> Vec<String> {
 
 /// The marks of a drag under `root`: the dimmed row and the drop markers.
 pub(super) fn clear_drag_marks(root: &gtk::Widget) {
-    for class in ["dragging", "drop-over"] {
+    for class in ["dragging", "drop-over", "drop-before", "drop-after"] {
         root.remove_css_class(class);
     }
     let mut child = root.first_child();
@@ -697,7 +929,84 @@ pub(super) fn collect_named(root: &gtk::Widget, prefix: &str, out: &mut Vec<gtk:
 
 #[cfg(test)]
 mod tests {
-    use super::screen_order;
+    use super::{move_question, screen_order};
+    use crate::edit::Group;
+    use crate::edit::OrderField;
+    use dingen_core::actions::MoveTarget;
+    use dingen_core::model::Account;
+    use serde_json::json;
+
+    fn account() -> Account {
+        let now = "2026-12-03T10:00:00.000Z";
+        let mut account = Account::default();
+        let mut add = |kind: &str, id: &str, fields: serde_json::Value| {
+            let fields = fields.as_object().cloned().unwrap();
+            let entity = dingen_core::entities::new_entity(kind, id, now, &fields).unwrap();
+            account.add(kind, &entity);
+        };
+        add("area", "A", json!({ "title": "Home" }));
+        add("project", "P", json!({ "title": "Website" }));
+        add(
+            "task",
+            "t1",
+            json!({ "title": "Water the plants", "areaId": "A" }),
+        );
+        add("task", "t2", json!({ "title": "", "projectId": "P" }));
+        add("task", "t3", json!({ "title": "Homepage", "projectId": "P" }));
+        account
+    }
+
+    fn group(target: MoveTarget, rows: &[&str]) -> Group {
+        Group {
+            target: Some(target),
+            order_field: OrderField::Order,
+            daypart: None,
+            rows: rows.iter().map(|r| r.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn a_drop_in_another_project_or_area_asks_first() {
+        let account = account();
+        let ids = |ids: &[&str]| ids.iter().map(|i| i.to_string()).collect::<Vec<_>>();
+        let website = group(
+            MoveTarget::Project {
+                project_id: "P".into(),
+                heading_id: None,
+            },
+            &["t3"],
+        );
+        assert_eq!(
+            move_question(&account, &ids(&["t1"]), &website).as_deref(),
+            Some("Move \"Water the plants\" to Website?")
+        );
+        // Its own project (another group of it, as under This Evening): no question.
+        assert_eq!(move_question(&account, &ids(&["t2"]), &website), None);
+        // A selection asks once, for all of it.
+        assert_eq!(
+            move_question(&account, &ids(&["t1", "t2"]), &website).as_deref(),
+            Some("Move 2 tasks to Website?")
+        );
+        let home = group(MoveTarget::Area { area_id: "A".into() }, &["t1"]);
+        assert_eq!(
+            move_question(&account, &ids(&["t2"]), &home).as_deref(),
+            Some("Move \"Untitled\" to Home?")
+        );
+        let loose = group(MoveTarget::None, &[]);
+        assert_eq!(
+            move_question(&account, &ids(&["t3"]), &loose).as_deref(),
+            Some("Move \"Homepage\" out of its project or area?")
+        );
+        // A group that only plans a day or the evening never asks.
+        let day = group(
+            MoveTarget::When {
+                when: dingen_core::model::When::Anytime,
+                daypart: None,
+            },
+            &[],
+        );
+        assert_eq!(move_question(&account, &ids(&["t3"]), &day), None);
+    }
 
     #[test]
     fn a_selection_is_handled_in_the_order_on_screen() {

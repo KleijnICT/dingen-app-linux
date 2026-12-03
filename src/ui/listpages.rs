@@ -228,14 +228,9 @@ impl Ui {
                         }
                     }
                 }
-                let list_when = if *page == Page::Anytime {
-                    When::Anytime
-                } else {
-                    When::Someday
-                };
                 for (container, tasks) in lists::group_by_container(account, &shown) {
                     let target = match &container {
-                        Container::None => when(list_when.clone()),
+                        Container::None => Some(MoveTarget::None),
                         Container::Project(id) => Some(MoveTarget::Project {
                             project_id: id.clone(),
                             heading_id: None,
@@ -448,7 +443,7 @@ impl Ui {
         }
         for (container, tasks) in lists::group_by_container(account, &sorted) {
             let target = match &container {
-                Container::None => None,
+                Container::None => Some(MoveTarget::None),
                 Container::Project(id) => Some(MoveTarget::Project {
                     project_id: id.clone(),
                     heading_id: None,

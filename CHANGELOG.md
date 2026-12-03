@@ -15,6 +15,20 @@ last number counts this app's own fixes.
   Inbox (or Today, This Evening, a date) and keeps it open.
 - **Command line:** `dingen add`, `dingen capture`, `dingen shortcut`;
   `today --json` lists the `commands` of the build.
+- **Offline first.** What you type, move, complete or delete shows at once,
+  also with no network or a server that does not answer; it syncs when the
+  server is back.
+- **Dragging.** A line shows where a task lands, between two tasks or above
+  the first or below the last, in every list that can be reordered.
+  Dropping between or below the tasks of This Evening plans it for the
+  evening too, and a project, area or list in the sidebar lights up when a
+  drop lands there.
+- **Moving by dragging asks first.** Dropping a task in the group of another
+  project or area (Today by project, Anytime, Someday) asks "Move … to …?";
+  Cancel leaves it where it was. Within its own group a drop only reorders.
+- **Changing your password** also signs out your other devices, unless you
+  untick it; this device stays signed in, and agents and Claude connections
+  keep working.
 
 ## 1.0.0-beta.5
 
