@@ -25,6 +25,11 @@ if [ "${DINGEN_IN_NAMESPACE:-}" != 1 ]; then
 fi
 
 ip link set lo up
+# A stand-in network that gio's NetworkMonitor reads (netlink): a dummy
+# link with a default route. DINGEN_NET=<script> runs beside the app, as
+# root of this namespace, to take it away and give it back (dev/net.sh).
+ip link add net0 type dummy && ip link set net0 up && ip addr add 10.77.0.1/24 dev net0 \
+  && ip route add default via 10.77.0.2 dev net0 || echo "no stand-in network"
 run=$(mktemp -d /tmp/dghl.XXXX)            # short: socket paths have a limit
 pids=()
 stop() {
@@ -78,9 +83,13 @@ if [ "${DINGEN_QUIET:-}" = 1 ]; then
   mkdir -p "$home/state/omarchy/notifications"
   printf '{"dnd":true}\n' > "$home/state/omarchy/notifications/quiet.json"
 fi
+if [ -n "${DINGEN_NET:-}" ]; then
+  WORK="$work" sh "$DINGEN_NET" >"$work/net.log" 2>&1 &
+  pids+=($!)
+fi
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
   XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:30 \
-  ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG="${DINGEN_LANG:-en_US.UTF-8}" \
+  GIO_USE_NETWORK_MONITOR=netlink ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG="${DINGEN_LANG:-en_US.UTF-8}" \
   HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
   XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
   DINGEN_APP_ID=app.dingen.client.test DINGEN_SHOTS="$work/shots" DINGEN_DO="$(cat "$run_file")" \

@@ -34,6 +34,32 @@ pub enum Op {
     },
 }
 
+/// The changed fields among these operations, `(type, id, fields)`: what the
+/// window shows at once, before the worker has written them (offline-first:
+/// a title typed never waits for the network).
+pub fn field_changes(ops: &[Op]) -> Vec<(String, String, Obj)> {
+    ops.iter()
+        .filter_map(|op| match op {
+            Op::Change {
+                entity_type,
+                id,
+                fields,
+            } => Some((entity_type.to_string(), id.clone(), fields.clone())),
+            Op::Write(Write::Change {
+                entity_type,
+                entity_id,
+                fields,
+            }) => Some((entity_type.clone(), entity_id.clone(), fields.clone())),
+            // The task's own fields; what its template follows comes from
+            // the worker.
+            Op::Act(Action::ChangeTask { task_id, fields }) => {
+                Some(("task".to_string(), task_id.clone(), fields.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 pub fn obj(value: Value) -> Obj {
     value.as_object().cloned().unwrap_or_default()
 }
@@ -820,6 +846,27 @@ mod tests {
                 json!(null)
             );
         }
+    }
+
+    #[test]
+    fn field_changes_show_at_once() {
+        let ops = vec![
+            change("task", "T1", json!({ "title": "Buy milk" })),
+            Op::Write(Write::Change {
+                entity_type: "task".into(),
+                entity_id: "T2".into(),
+                fields: obj(json!({ "notes": "Oat" })),
+            }),
+            Op::Act(Action::ToggleTask { task_id: "T3".into() }),
+            change_task("T4", json!({ "title": "Call Mum" })),
+        ];
+        let changes = field_changes(&ops);
+        assert_eq!(changes.len(), 3, "completing waits for the core");
+        assert_eq!(changes[2].1, "T4");
+        assert_eq!(changes[2].2["title"], "Call Mum");
+        assert_eq!(changes[0].1, "T1");
+        assert_eq!(changes[0].2["title"], "Buy milk");
+        assert_eq!(changes[1].0, "task");
     }
 
     #[test]

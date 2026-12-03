@@ -141,6 +141,12 @@ struct Ui {
     repeat_draft: RefCell<Option<(String, serde_json::Value)>>,
     /// Entities made here that the worker has not sent back yet.
     made: RefCell<Vec<(&'static str, dingen_core::model::Obj)>>,
+    /// `Write`s sent to the worker.
+    writes_sent: Cell<u64>,
+    /// Fields changed here, by the number of their `Write`, until an account
+    /// from the worker has that write: shown at once, and again over an
+    /// account the worker sent before it got to them (a sync that waited).
+    unconfirmed: RefCell<Vec<(u64, String, String, dingen_core::model::Obj)>>,
     /// Reminders are sent up to this moment (`YYYY-MM-DD HH:MM`, local).
     reminded_until: RefCell<String>,
     /// Open sheets; while there are any, drawing waits (`dirty`).
@@ -243,7 +249,7 @@ impl Ui {
                 self.notice_text.set_text(notice.as_deref().unwrap_or_default());
                 self.notice_row.set_visible(notice.is_some());
             }
-            Event::Account(account) => {
+            Event::Account(account, written) => {
                 // Something made here is there once the worker has it.
                 let pending = self.pending.borrow().clone();
                 if pending.as_deref().is_some_and(|id| {
@@ -267,6 +273,13 @@ impl Ui {
                     }
                     !there
                 });
+                // Changes made here that this account does not have yet.
+                self.unconfirmed
+                    .borrow_mut()
+                    .retain(|(seq, _, _, _)| *seq > written);
+                for (_, entity_type, id, fields) in self.unconfirmed.borrow().iter() {
+                    self.account.borrow_mut().change(entity_type, id, fields);
+                }
                 #[cfg(debug_assertions)]
                 if !self.developed.replace(true) {
                     self.open_for_development();
@@ -676,6 +689,7 @@ pub fn build(app: &adw::Application, show: bool) {
     status_dot.add_css_class("status-dot");
     status_dot.set_valign(gtk::Align::Center);
     let status_label = label("", &["sync-text"]);
+    status_label.set_widget_name("sync:status");
     status_label.set_ellipsize(pango::EllipsizeMode::End);
 
     let settings = gtk::Button::new();
@@ -908,6 +922,8 @@ pub fn build(app: &adw::Application, show: bool) {
         added: RefCell::new(vec![]),
         repeat_draft: RefCell::new(None),
         made: RefCell::new(vec![]),
+        writes_sent: Cell::new(0),
+        unconfirmed: RefCell::new(vec![]),
         reminded_until: RefCell::new(String::new()),
         sheets_open: Cell::new(0),
         dirty: Cell::new(false),
@@ -1050,11 +1066,14 @@ pub fn build(app: &adw::Application, show: bool) {
             handle.send(Command::Sync);
         }
     });
-    // Back online.
+    // The network: without one the worker tries nothing (Offline at once);
+    // back online, a sync round.
     let monitor = gio::NetworkMonitor::default();
     let online = Cell::new(monitor.is_network_available());
+    ui.send(Command::Network(online.get()));
     let handle = ui.clone();
     monitor.connect_network_changed(move |_, available| {
+        handle.send(Command::Network(available));
         if crate::sync_timing::came_online(online.replace(available), available)
             && handle.session.borrow().is_some()
         {

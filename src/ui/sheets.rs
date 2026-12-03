@@ -542,6 +542,14 @@ impl Ui {
             }
         }
         if !ops.is_empty() {
+            // Changed fields show at once too; the account the worker sends
+            // back confirms them (`unconfirmed`).
+            let seq = self.writes_sent.get() + 1;
+            self.writes_sent.set(seq);
+            for (entity_type, id, fields) in edit::field_changes(&ops) {
+                self.account.borrow_mut().change(&entity_type, &id, &fields);
+                self.unconfirmed.borrow_mut().push((seq, entity_type, id, fields));
+            }
             self.send(Command::Write { ops, today: today() });
         }
     }

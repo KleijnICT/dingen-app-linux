@@ -26,6 +26,8 @@
 //! - `sheetshot:name` saves the open sheet (popover) as GTK draws it;
 //!   `windowshot:name` the whole window (also on a Broadway display);
 //!   `resize:1280x800` sets the window's size first
+//! - `print:#name` prints a label's text; `labels:class` the texts of every
+//!   shown label with that style class
 //! - `a11y:where` lists every control in the open windows without a name for
 //!   screen readers, and fails when there is one
 //! - `drawer` opens the quick-entry drawer and sends the next steps there;
@@ -319,6 +321,17 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 let adjustment = scroll.vadjustment();
                 adjustment.set_value(adjustment.upper());
             }
+        }
+        "labels" => {
+            // Every shown label with this style class, in order.
+            let mut all = vec![];
+            descendants(window.upcast_ref(), &mut all);
+            let texts: Vec<String> = all
+                .iter()
+                .filter(|w| w.is_mapped() && w.has_css_class(rest))
+                .filter_map(|w| w.downcast_ref::<gtk::Label>().map(|l| l.text().to_string()))
+                .collect();
+            eprintln!("dev: labels {rest} {texts:?}");
         }
         "print" => {
             let widget = named(rest)?;

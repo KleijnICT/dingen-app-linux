@@ -22,6 +22,9 @@ if [ "${DINGEN_IN_NAMESPACE:-}" != 1 ]; then
 fi
 
 ip link set lo up
+# A stand-in network for gio's NetworkMonitor (see dev/headless.sh).
+ip link add net0 type dummy && ip link set net0 up && ip addr add 10.77.0.1/24 dev net0 \
+  && ip route add default via 10.77.0.2 dev net0 || echo "no stand-in network"
 run=$(mktemp -d /tmp/dgcli.XXXX)            # short: socket paths have a limit
 pids=()
 stop() {
@@ -145,7 +148,7 @@ mv "$XDG_CONFIG_HOME/dingen/session.json.off" "$XDG_CONFIG_HOME/dingen/session.j
 EOF
 chmod +x "$run/inside.sh"
 env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
-  XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:31 \
+  XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:31 GIO_USE_NETWORK_MONITOR=netlink \
   HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
   XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
   XDG_CACHE_HOME="$home/cache" DINGEN_APP_ID=app.dingen.client.test \

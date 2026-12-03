@@ -54,6 +54,10 @@ pub enum Command {
         message: String,
     },
     Sync,
+    /// Whether the desktop has a network (gio's NetworkMonitor). While it has
+    /// none the worker does not try to reach the server: it answers at once,
+    /// so local edits never wait behind a sync that cannot succeed.
+    Network(bool),
     /// Local edits: each operation is written against the account as the
     /// ones before it left it. `today` is the user's local date.
     Write {
@@ -115,7 +119,9 @@ pub enum Event {
     InvitationRequest {
         message: Option<&'static str>,
     },
-    Account(Box<Account>),
+    /// The account as the replica has it, after this many `Write`s (so the
+    /// window knows which of its own edits are in it).
+    Account(Box<Account>, u64),
     /// When each task's `when` was set (wall time, milliseconds), for "New in Today".
     WhenSet(std::collections::HashMap<String, u64>),
     Status(Status),
@@ -130,6 +136,10 @@ struct Worker {
     pending: Option<(Api, String, String)>,
     /// When the next sync is due after local edits.
     sync_due: Option<Instant>,
+    /// The desktop has a network.
+    online: bool,
+    /// How many `Write`s are in the replica.
+    written: u64,
 }
 
 fn sign_in_message(error: &ApiError) -> &'static str {
@@ -207,7 +217,7 @@ impl Worker {
             if let Some(Ok(set)) = self.replica.as_ref().map(|r| r.field_set_at("task", "when")) {
                 self.send(Event::WhenSet(set));
             }
-            self.send(Event::Account(Box::new(account)));
+            self.send(Event::Account(Box::new(account), self.written));
         }
     }
 
@@ -373,6 +383,21 @@ impl Worker {
         self.send(Event::InvitationRequest { message });
     }
 
+    /// The network came or went: going, the status says Offline at once;
+    /// coming back, a sync round runs (the window also asks for one).
+    fn network(&mut self, online: bool) {
+        let was = std::mem::replace(&mut self.online, online);
+        if self.api.is_none() || was == online {
+            return;
+        }
+        if online {
+            self.sync_due = None;
+            self.sync();
+        } else {
+            self.send(Event::Status(Status::Offline));
+        }
+    }
+
     fn rest(&mut self, id: u64, call: RestCall) {
         let Some(api) = self.api.as_ref() else {
             return self.send(Event::Rest {
@@ -380,6 +405,13 @@ impl Worker {
                 result: Err(ApiError::Unauthorized),
             });
         };
+        if !self.online {
+            self.send(Event::Rest {
+                id,
+                result: Err(ApiError::Unreachable("no network".into())),
+            });
+            return;
+        }
         let result = call(api);
         if result == Err(ApiError::Unauthorized) {
             // The replica and its queue stay; the same user continues after signing in.
@@ -390,6 +422,14 @@ impl Worker {
     }
 
     fn sync(&mut self) {
+        if self.api.is_none() || self.replica.is_none() {
+            return;
+        }
+        if !self.online {
+            // No attempt without a network (it would only wait for a time-out).
+            self.send(Event::Status(Status::Offline));
+            return;
+        }
         let (Some(api), Some(replica)) = (self.api.as_ref(), self.replica.as_mut()) else {
             return;
         };
@@ -417,6 +457,7 @@ impl Worker {
     /// Writes local edits to the replica, shows them at once and syncs a
     /// moment later.
     fn write(&mut self, ops: Vec<Op>, today: String) {
+        self.written += 1;
         let Some(replica) = self.replica.as_mut() else {
             return;
         };
@@ -459,6 +500,8 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
             replica: None,
             pending: None,
             sync_due: None,
+            online: true,
+            written: 0,
         };
         loop {
             let command = match worker.sync_due {
@@ -507,6 +550,7 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                     worker.sync_due = None;
                     worker.sync();
                 }
+                Command::Network(online) => worker.network(online),
                 Command::Write { ops, today } => worker.write(ops, today),
                 Command::SignOut => worker.sign_out(),
                 Command::Rest { id, call } => worker.rest(id, call),
@@ -520,6 +564,43 @@ mod tests {
     use super::{invite_secret, request_message};
     use dingen_core::api::ApiError;
     use serde_json::Value;
+
+    /// Without a network the worker tries nothing: Offline at once, and a
+    /// call is answered at once, so local edits never wait behind it.
+    #[test]
+    fn offline_nothing_waits_for_the_network() {
+        use super::{Event, Status, Worker};
+        use dingen_core::api::Api;
+        use dingen_core::replica::Replica;
+        let (events, received) = async_channel::unbounded();
+        let mut worker = Worker {
+            events,
+            session: None,
+            // An address that is never answered: a try would hang.
+            api: Some(Api::new("http://10.255.255.1:9", Some("t".into()))),
+            replica: Some(Replica::in_memory().unwrap()),
+            pending: None,
+            sync_due: None,
+            online: true,
+            written: 0,
+        };
+        let started = std::time::Instant::now();
+        worker.network(false);
+        worker.sync();
+        worker.rest(7, Box::new(|api| api.me_full()));
+        assert!(started.elapsed() < std::time::Duration::from_millis(500), "no attempt");
+        let mut statuses = vec![];
+        let mut rest = None;
+        while let Ok(event) = received.try_recv() {
+            match event {
+                Event::Status(status) => statuses.push(status),
+                Event::Rest { id, result } => rest = Some((id, result.is_err())),
+                _ => {}
+            }
+        }
+        assert_eq!(statuses, [Status::Offline, Status::Offline]);
+        assert_eq!(rest, Some((7, true)));
+    }
 
     #[test]
     fn a_refused_request_says_why() {
