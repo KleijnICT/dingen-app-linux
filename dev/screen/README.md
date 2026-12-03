@@ -13,7 +13,7 @@ said it is fine.
   unless the test workspace is 20 or higher and empty. `down` removes the
   monitor and the window rule.
 - **Own application.** Test runs use the id
-  `io.github.kleijnict.Dingen.Test` (`DINGEN_APP_ID`, debug builds only), so
+  `app.dingen.client.test` (`DINGEN_APP_ID`, debug builds only), so
   they never reach an installed Dingen that is running, and the window rule
   matches only them.
 - **Alone on it.** `guard.sh` stops the app at once unless its window is on

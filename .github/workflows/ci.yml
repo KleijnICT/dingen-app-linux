@@ -18,8 +18,8 @@ jobs:
       - name: AppStream and desktop entry
         run: |
           sudo apt-get install -y appstream desktop-file-utils
-          appstreamcli validate --no-net --explain data/io.github.kleijnict.Dingen.metainfo.xml
-          desktop-file-validate data/io.github.kleijnict.Dingen.desktop
+          appstreamcli validate --no-net --explain data/app.dingen.client.metainfo.xml
+          desktop-file-validate data/app.dingen.client.desktop
       - name: Format
         run: cargo fmt --check
       - name: Lint

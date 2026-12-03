@@ -180,9 +180,30 @@ pub fn loader_line(file: &Path, lua_config: bool) -> String {
     }
 }
 
-/// The config with Dingen's line (once, at the end).
+/// The config with Dingen's line, once: in place of the one already there
+/// (also an older form of it), else at the end.
 pub fn with_line(config: &str, line: &str) -> String {
-    let mut out = without_line(config);
+    if config.lines().any(|l| l.contains(MARK)) {
+        let mut placed = false;
+        let mut out = String::new();
+        for l in config.lines() {
+            if l.contains(MARK) {
+                if !placed {
+                    out.push_str(line);
+                    out.push('\n');
+                    placed = true;
+                }
+            } else {
+                out.push_str(l);
+                out.push('\n');
+            }
+        }
+        if !config.ends_with('\n') {
+            out.pop();
+        }
+        return out;
+    }
+    let mut out = config.to_string();
     if !out.is_empty() && !out.ends_with('\n') {
         out.push('\n');
     }
@@ -279,6 +300,7 @@ pub fn apply(keys: Option<&str>, app_id: &str) -> Result<Applied, Refused> {
     } else {
         conf_file(keys, &command).ok_or(Refused::Invalid)?
     };
+    let before = std::fs::read_to_string(&file).ok();
     std::fs::write(&file, content).map_err(io)?;
     let text = std::fs::read_to_string(&config).map_err(io)?;
     let with = with_line(&text, &loader_line(&file, lua));
@@ -287,8 +309,11 @@ pub fn apply(keys: Option<&str>, app_id: &str) -> Result<Applied, Refused> {
     }
     if let Some(error) = reload().filter(|e| e.contains("dingen")) {
         // Take it back: the user's config stays as it was.
-        let _ = std::fs::remove_file(&file);
-        let _ = std::fs::write(&config, without_line(&text));
+        let _ = match before {
+            Some(before) => std::fs::write(&file, before),
+            None => std::fs::remove_file(&file),
+        };
+        let _ = std::fs::write(&config, &text);
         reload();
         return Err(Refused::Rejected(error));
     }
@@ -367,7 +392,7 @@ mod tests {
     fn the_files_and_the_one_line() {
         let cmd = command("/home/u/.local/bin/dingen", crate::APP_ID);
         assert_eq!(cmd, "'/home/u/.local/bin/dingen' capture");
-        assert!(command("/x/dingen", "io.github.kleijnict.Dingen.Test").starts_with("env DINGEN_APP_ID="));
+        assert!(command("/x/dingen", "app.dingen.client.test").starts_with("env DINGEN_APP_ID="));
         let lua = lua_file(SUGGESTED, &cmd);
         assert!(lua.contains(
             "hl.bind(\"SUPER + CTRL + ALT + SPACE\", hl.dsp.exec_cmd(\"'/home/u/.local/bin/dingen' capture\"), { description = \"Dingen quick entry\" })"
@@ -384,6 +409,9 @@ mod tests {
         assert_eq!(with.matches(MARK).count(), 1);
         assert_eq!(with_line(&with, &line), with, "once");
         assert_eq!(without_line(&with), config, "taken out, the rest as it was");
+        // An older line is replaced where it stands, never added twice.
+        let older = format!("a\nold line -- {MARK}\nb\n");
+        assert_eq!(with_line(&older, &line), format!("a\n{line}\nb\n"));
         assert_eq!(without_line("a\nb"), "a\nb");
     }
 }

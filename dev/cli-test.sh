@@ -58,6 +58,21 @@ json.dump({"server": server, "email": user["email"], "userId": user["id"]},
 open(f"{home}/secrets", "w").write(f"application dingen server {server} user {user['id']} \t{token}\n")
 EOF
 
+# What a build with the old id left (src/migrate.rs moves it on the first
+# start): its autostart entry, launcher files, and the quick-entry shortcut
+# written for the old test id, with its line in a stand-in hyprland.lua.
+old=io.github.kleijnict.Dingen
+mkdir -p "$home/config/autostart" "$home/config/hypr" "$home/data/applications" \
+  "$home/data/icons/hicolor/512x512/apps" "$home/data/metainfo"
+printf '[Desktop Entry]\nExec=old --background\n' > "$home/config/autostart/$old.desktop"
+touch "$home/data/applications/$old.desktop" "$home/data/icons/hicolor/512x512/apps/$old.png" \
+  "$home/data/metainfo/$old.metainfo.xml"
+printf 'hl.bind("SUPER + CTRL + ALT + SPACE", hl.dsp.exec_cmd("env DINGEN_APP_ID=%s.Test old capture"), { description = "Dingen quick entry" })\n' "$old" \
+  > "$home/config/hypr/dingen.lua"
+printf -- '-- test\ndo local f = io.open("%s") if f then f:close() dofile("%s") end end -- Dingen: quick-entry shortcut (Settings > General); Dingen removes this line\n-- after\n' \
+  "$home/config/hypr/dingen.lua" "$home/config/hypr/dingen.lua" > "$home/config/hypr/hyprland.lua"
+printf '{"quickEntryShortcut":"SUPER + CTRL + ALT + SPACE","startAtLogin":true}\n' > "$home/config/dingen/prefs.json"
+
 XDG_RUNTIME_DIR="$run" gtk4-broadwayd --address 127.0.0.1 --port 18131 :31 >"$work/broadway.log" 2>&1 &
 pids+=($!)
 sleep 1
@@ -68,6 +83,21 @@ cat > "$run/inside.sh" <<'EOF'
 set -u
 d() { "$DINGEN" "$@"; echo "exit $?"; }
 first_task() { python3 -I -c 'import json,sys; t=json.load(sys.stdin)["tasks"]; print(t[0]["id"] if t else "")'; }
+echo "== migration: the first start with the new id"
+"$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print("signed in as", j.get("account"), "error", j.get("error"))'
+c="$XDG_CONFIG_HOME"; old=io.github.kleijnict.Dingen
+for f in "$c/autostart/$old.desktop" "$XDG_DATA_HOME/applications/$old.desktop" \
+  "$XDG_DATA_HOME/icons/hicolor/512x512/apps/$old.png" "$XDG_DATA_HOME/metainfo/$old.metainfo.xml"; do
+  [ -e "$f" ] && echo "STILL THERE: $f" || echo "gone: ${f##*/}"
+done
+ls "$c/autostart"; grep -o 'Icon=.*' "$c/autostart/"*.desktop
+grep -o 'DINGEN_APP_ID=[^ ]*' "$c/hypr/dingen.lua"
+echo "hyprland.lua lines: $(wc -l < "$c/hypr/hyprland.lua"), Dingen lines: $(grep -c 'Dingen removes this line' "$c/hypr/hyprland.lua"), line 2 is ours: $(sed -n 2p "$c/hypr/hyprland.lua" | grep -c 'Dingen removes')"
+python3 -I -c 'import json,sys; p=json.load(open(sys.argv[1])); print("appId", p.get("appId"), "shortcut", p.get("quickEntryShortcut"))' "$c/dingen/prefs.json"
+sum1=$(cat "$c/hypr/"* "$c/autostart/"* | md5sum)
+echo "== migration: a second start changes nothing"
+"$DINGEN" today --json >/dev/null
+[ "$(cat "$c/hypr/"* "$c/autostart/"* | md5sum)" = "$sum1" ] && echo "unchanged" || echo "CHANGED"
 echo "== not running: today --json"
 d today --json | tee "$WORK/today-alone.json" | head -c 600; echo
 id=$("$DINGEN" today --json | first_task)
@@ -118,6 +148,6 @@ env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTAN
   XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:31 \
   HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
   XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
-  XDG_CACHE_HOME="$home/cache" DINGEN_APP_ID=io.github.kleijnict.Dingen.Test \
+  XDG_CACHE_HOME="$home/cache" DINGEN_APP_ID=app.dingen.client.test \
   DINGEN="$repo/target/debug/dingen" WORK="$work" \
   timeout 120 dbus-run-session -- "$run/inside.sh" 2>&1 | grep -v -E "dbus-daemon|portal|xdph|fusermount|fuse init|wayland|^$|Gdk-WARNING|broadway server"

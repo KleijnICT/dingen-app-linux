@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Copyright 2026 Martien de Kleijn -->
 <component type="desktop-application">
-  <id>io.github.kleijnict.Dingen</id>
+  <id>app.dingen.client</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-only</project_license>
 
@@ -9,7 +9,7 @@
   <summary>A calm GTD task manager for your own Dingen server</summary>
   <summary xml:lang="nl">Een rustige GTD-takenlijst voor je eigen Dingen-server</summary>
 
-  <developer id="io.github.kleijnict">
+  <developer id="app.dingen">
     <name>Martien de Kleijn</name>
   </developer>
 
@@ -57,7 +57,12 @@
     </p>
   </description>
 
-  <launchable type="desktop-id">io.github.kleijnict.Dingen.desktop</launchable>
+  <launchable type="desktop-id">app.dingen.client.desktop</launchable>
+
+  <!-- Renamed on 3 Dec 2026: the id was io.github.kleijnict.Dingen. -->
+  <replaces>
+    <id>io.github.kleijnict.Dingen</id>
+  </replaces>
 
   <url type="homepage">https://dingen.app</url>
   <url type="help">https://dingen.app/docs/</url>
@@ -77,6 +82,7 @@
 
   <provides>
     <binary>dingen</binary>
+    <id>io.github.kleijnict.Dingen.desktop</id>
   </provides>
 
   <requires>

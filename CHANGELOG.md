@@ -4,6 +4,18 @@ Versions follow the rules in the README ("Versioning"): until 1.0.0 they
 follow the Dingen app; from 1.0.0 the minor is the shared feature set and the
 last number counts this app's own fixes.
 
+## Unreleased
+
+- **A new application id: `app.dingen.client`** (was
+  `io.github.kleijnict.Dingen`), under the domain dingen.app. You stay
+  signed in and keep your data. On the first start the old launcher entry
+  and autostart entry go away, and the quick-entry shortcut is written again.
+- **Quick entry.** `dingen capture` and a shortcut set in Settings > General
+  open a small drawer at the top of the screen. Enter puts the task in the
+  Inbox (or Today, This Evening, a date) and keeps it open.
+- **Command line:** `dingen add`, `dingen capture`, `dingen shortcut`;
+  `today --json` lists the `commands` of the build.
+
 ## 1.0.0-beta.5
 
 Today as in Things, and ready for anyone who runs a Dingen server. A

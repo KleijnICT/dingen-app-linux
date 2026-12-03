@@ -51,7 +51,7 @@ for scheme in light dark; do
     ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG=en_US.UTF-8 LANGUAGE=en \
     HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
     XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
-    DINGEN_APP_ID=io.github.kleijnict.Dingen.Test DINGEN_SHOTS="$work/shots" DINGEN_DO="$script" \
+    DINGEN_APP_ID=app.dingen.client.test DINGEN_SHOTS="$work/shots" DINGEN_DO="$script" \
     timeout 90 dbus-run-session -- "$repo/target/debug/dingen" >"$work/app-$scheme.log" 2>&1 || true
   grep "^dev: " "$work/app-$scheme.log" | grep ": " | grep -v "^dev: [a-z]*:[^:]*$" || true
 done

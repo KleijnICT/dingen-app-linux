@@ -41,6 +41,10 @@ Source: <https://docs.flathub.org/docs/for-app-authors/requirements>,
 section "Code hosting"; verification:
 <https://docs.flathub.org/docs/for-app-authors/verification>.
 
+(Since 3 Dec 2026 the app id is `app.dingen.client`, under the domain
+dingen.app that Martien owns, so the problem below no longer applies:
+Flathub would verify the domain instead. The note is kept as it was found.)
+
 For an `io.github.` id Flathub derives the repository URL from the id,
 taking the last component as it is. `io.github.kleijnict.Dingen` therefore
 means `https://github.com/kleijnict/Dingen`, which does not exist (the app is
@@ -91,7 +95,7 @@ From the same requirements page and the submission and linter pages
   access, an absolute home path, `x11` without `--share=ipc`. Granted only
   with an explanation: full access to `xdg-config` or home config/cache. The
   Secret Service is reached as `--talk-name=org.freedesktop.secrets`.
-- A MetaInfo file that passes validation (`data/io.github.kleijnict.Dingen.metainfo.xml`
+- A MetaInfo file that passes validation (`data/app.dingen.client.metainfo.xml`
   is valid per `appstreamcli`, checked in CI), with a default screenshot,
   releases, a developer, a content rating and a launchable; a desktop entry
   and an icon of at least 256×256 (this app has 512×512 PNG).

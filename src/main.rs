@@ -11,6 +11,7 @@ mod layout;
 mod linger;
 mod linkify;
 mod lists;
+mod migrate;
 mod prefs;
 mod reminders;
 mod session;
@@ -24,7 +25,7 @@ mod worker;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
-pub const APP_ID: &str = "io.github.kleijnict.Dingen";
+pub const APP_ID: &str = "app.dingen.client";
 
 /// The application id. Debug builds take `DINGEN_APP_ID` when it is set, so a
 /// test run is a separate application: it never reaches an installed Dingen
@@ -49,6 +50,14 @@ fn main() -> glib::ExitCode {
         .application_id(app_id())
         .flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
+    // Once, in the process that runs the app: the move from the old
+    // application id (migrate.rs).
+    app.connect_startup(|app| {
+        let id = app.application_id().map(|id| id.to_string()).unwrap_or_default();
+        for step in migrate::run(&id) {
+            eprintln!("dingen: {step}");
+        }
+    });
     // `dingen dingen://task/<id>` (a link to a task) opens the task.
     app.connect_open(|app, files, _| {
         match app.windows().first() {

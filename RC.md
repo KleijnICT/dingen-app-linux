@@ -13,7 +13,7 @@ of it with a real pointer and keyboard yet.
 
 ## Hand round on the real desktop, 2 December 2026
 
-The test build (`io.github.kleijnict.Dingen.Test`, own folders and stand-in
+The test build (`app.dingen.client.test`, own folders and stand-in
 keyring, own server on 8183) ran on Martien's Hyprland desktop through
 hypruse, on agent workspace 99, twice: first with the session locked (only
 the accessibility tree could be read), then unlocked. hypruse does not type

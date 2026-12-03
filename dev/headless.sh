@@ -83,6 +83,6 @@ env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTAN
   ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG="${DINGEN_LANG:-en_US.UTF-8}" \
   HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
   XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
-  DINGEN_APP_ID=io.github.kleijnict.Dingen.Test DINGEN_SHOTS="$work/shots" DINGEN_DO="$(cat "$run_file")" \
+  DINGEN_APP_ID=app.dingen.client.test DINGEN_SHOTS="$work/shots" DINGEN_DO="$(cat "$run_file")" \
   timeout 120 dbus-run-session -- "$repo/target/debug/dingen" >"$work/app.log" 2>&1 || true
 grep "^dev: " "$work/app.log" || true

@@ -10,7 +10,7 @@ mkdir -p "$DIR"
 MONITOR=DINGENTEST
 # Test runs are their own application (debug builds read DINGEN_APP_ID), so
 # they never reach an installed Dingen and the window rule matches only them.
-TEST_APP_ID=io.github.kleijnict.Dingen.Test
+TEST_APP_ID=app.dingen.client.test
 PORT=8183
 SERVER_REPO=${DINGEN_SERVER_REPO:-$HOME/Projects/dingen-app}
 json() { python3 -I -c "import json,sys; d=json.load(sys.stdin); $1"; }

@@ -6,9 +6,15 @@ set -eu
 cd "$(dirname "$0")/.."
 bin="${XDG_BIN_HOME:-$HOME/.local/bin}"
 share="${XDG_DATA_HOME:-$HOME/.local/share}"
-id=io.github.kleijnict.Dingen
+id=app.dingen.client
+# The id before 1.0.0-rc.1: its launcher entry, icon and metainfo go.
+old=io.github.kleijnict.Dingen
+remove_old() {
+  rm -f "$share/applications/$old.desktop" "$share/icons/hicolor/512x512/apps/$old.png" "$share/metainfo/$old.metainfo.xml"
+}
 
 if [ "${1:-}" = "--remove" ]; then
+  remove_old
   rm -f "$bin/dingen" "$share/applications/$id.desktop" "$share/icons/hicolor/512x512/apps/$id.png" "$share/metainfo/$id.metainfo.xml"
   echo "Dingen is removed. Your data in $share/dingen is kept."
   exit 0
@@ -19,6 +25,7 @@ install -Dm755 target/release/dingen "$bin/dingen"
 install -Dm644 "data/$id.desktop" "$share/applications/$id.desktop"
 install -Dm644 "data/$id.png" "$share/icons/hicolor/512x512/apps/$id.png"
 install -Dm644 "data/$id.metainfo.xml" "$share/metainfo/$id.metainfo.xml"
+remove_old
 # dingen://task/<id> links open the task in the app.
 update-desktop-database "$share/applications" 2>/dev/null || true
 echo "Dingen is installed. Start it from the app launcher, or run: dingen"

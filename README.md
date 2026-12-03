@@ -311,6 +311,17 @@ settings.
 - The session token: the system keyring, never a file. Without a keyring the
   app works, and asks you to sign in again the next time.
 
+## Application id
+
+The app is `app.dingen.client` (the test build `app.dingen.client.test`).
+That name is used for the D-Bus name, the launcher entry, the icon, the
+AppStream metainfo, the autostart entry and the window class. Until 1.0.0-rc.1 it was
+`io.github.kleijnict.Dingen`. None of the places above depend on the id, so
+nothing moves. On its first start, a build with the new id removes the old
+autostart entry and the old launcher entry, icon and metainfo from
+`~/.local/share`. It also writes the quick-entry shortcut again with the same
+keys (`src/migrate.rs`). `scripts/install.sh` removes the old files too.
+
 ## Developing
 
 Debug builds can be driven without a pointer, for screenshots on a monitor

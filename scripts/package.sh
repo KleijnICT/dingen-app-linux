@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 name="dingen-$version-x86_64-linux"
-id=io.github.kleijnict.Dingen
+id=app.dingen.client
 rm -rf "dist/$name" "dist/$name.tar.gz" "dist/$name.tar.gz.sha256"
 mkdir -p "dist/$name"
 install -m755 target/release/dingen "dist/$name/dingen"

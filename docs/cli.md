@@ -28,7 +28,7 @@ replica is never opened by two processes. A command needs the graphical
 session (GTK starts in the process that runs the app).
 
 A test setup works the same way: a debug build with `DINGEN_APP_ID` (for
-example `io.github.kleijnict.Dingen.Test`) and its own `XDG_*` folders and
+example `app.dingen.client.test`) and its own `XDG_*` folders and
 keyring is a separate application with its own data (`dev/cli-test.sh`).
 
 An older Dingen (before this command line) does not know `today --json`;

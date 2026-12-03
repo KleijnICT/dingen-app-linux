@@ -20,7 +20,10 @@ sha256sums=('823f137c61dc34ca5bd5c236348e9e3d5967f130b3176d4597b0c14876558245')
 
 package() {
   cd "dingen-${_relver}-x86_64-linux"
-  local id=io.github.kleijnict.Dingen
+  # The id is app.dingen.client from 1.0.0-rc.1; archives before it have the
+  # files under io.github.kleijnict.Dingen.
+  local id=app.dingen.client
+  [ -f "$id.desktop" ] || id=io.github.kleijnict.Dingen
   install -Dm755 dingen "$pkgdir/usr/bin/dingen"
   install -Dm644 "$id.desktop" "$pkgdir/usr/share/applications/$id.desktop"
   install -Dm644 "$id.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/$id.png"

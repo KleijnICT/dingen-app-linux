@@ -1,7 +1,7 @@
 # Store material
 
 Texts and screenshots for app stores and package pages (the AUR, GitHub,
-the website; Flathub is not pursued for 1.0, see `packaging/flatpak/README.md`). The AppStream file `data/io.github.kleijnict.Dingen.metainfo.xml`
+the website; Flathub is not pursued for 1.0, see `packaging/flatpak/README.md`). The AppStream file `data/app.dingen.client.metainfo.xml`
 uses the same texts.
 
 | File | What |

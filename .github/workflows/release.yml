@@ -32,7 +32,7 @@ jobs:
           fi
           grep -q "^## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $version."; exit 1; }
           # AppStream writes a pre-release with "~" (1.0.0~beta.5).
-          grep -q "<release version=\"${version/-/\~}\"" data/io.github.kleijnict.Dingen.metainfo.xml || { echo "::error::The metainfo has no <release> for $version."; exit 1; }
+          grep -q "<release version=\"${version/-/\~}\"" data/app.dingen.client.metainfo.xml || { echo "::error::The metainfo has no <release> for $version."; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
@@ -45,8 +45,8 @@ jobs:
       - name: AppStream and desktop entry
         run: |
           sudo apt-get install -y appstream desktop-file-utils
-          appstreamcli validate --no-net --explain data/io.github.kleijnict.Dingen.metainfo.xml
-          desktop-file-validate data/io.github.kleijnict.Dingen.desktop
+          appstreamcli validate --no-net --explain data/app.dingen.client.metainfo.xml
+          desktop-file-validate data/app.dingen.client.desktop
       - name: Format
         run: cargo fmt --check
       - name: Lint
