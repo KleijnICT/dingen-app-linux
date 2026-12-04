@@ -37,10 +37,16 @@ his own desktop with his own account, beside the web app.
 | D1: dropping in another project's group asks first; D2: changing the password can sign out the other devices | **Done** (884b6a4), as the web app |
 
 The fixes were checked on Broadway (`dev/headless.sh`, a server of
-develop) and installed on Martien's desktop on 3 December. Still to see by
-hand with that build: the line and the ring while dragging with a real
-pointer, the question when dropping in another project's group, and the
-password screen's "Also sign out on your other devices".
+develop) and installed on Martien's desktop on 3 December (884b6a4). That
+evening Martien tried them himself with a real mouse, "it all looks good":
+
+| What | Result |
+| --- | --- |
+| Dragging into This Evening | **Seen** |
+| The line where a task lands when reordering | **Seen** |
+| The ring on a sidebar project, area or list while dragging | **Seen** |
+| The question when dropping in another project's group | **Seen** |
+| The password screen with "Also sign out on your other devices" | **Seen** |
 
 ## Hand round on the real desktop, 2 December 2026
 
@@ -90,8 +96,6 @@ window would need a workspace switch or Martien's workspace.
 
 | Row | What | Check by hand |
 | --- | --- | --- |
-| A3.20 | Drag to reorder with the line where it lands; drop between or below the tasks of This Evening; onto a sidebar list, project or area (lit up); the question when dropping in another project's group (Today by project, Anytime, Someday) | Drag a task between two others: a line shows where it lands. Drop it under the last task of This Evening: it is in This Evening. Drop a Home task in a project's group: "Move … to …?"; Cancel leaves it, Move moves it. |
-| — | Change password: "Also sign out on your other devices" (on by default), with a server of 1.0.0-rc.1 | Settings → Account: change it with the box on; the line says how many devices were signed out; a browser signed in elsewhere asks for the new password; this app stays signed in. |
 | — | Quick entry's shortcut set with the button in Settings → General (Martien's was set through `dingen shortcut`, the same code) | Settings → General → Quick entry: press the button, press a free combination; it works at once; "Turn off" takes it away. |
 | A4.10 | Reorder projects and areas in the sidebar by drag | Drag a project above another one in the sidebar: the order stays after a restart. |
 | A6.3 | Open the task from the notification (Mark as done was seen by Martien) | Click the notification: the task opens. |
