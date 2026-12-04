@@ -28,7 +28,7 @@ body:
     attributes:
       label: App version
       description: The output of `dingen --version`, or the version in the sidebar's foot.
-      placeholder: Dingen 1.0.0-beta.5
+      placeholder: Dingen 1.0.0-rc.1
     validations:
       required: true
   - type: input

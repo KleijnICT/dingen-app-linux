@@ -4,31 +4,75 @@ Versions follow the rules in the README ("Versioning"): until 1.0.0 they
 follow the Dingen app; from 1.0.0 the minor is the shared feature set and the
 last number counts this app's own fixes.
 
-## Unreleased
+## 1.0.0-rc.1
 
-- **A new application id: `app.dingen.client`** (was
-  `io.github.kleijnict.Dingen`), under the domain dingen.app. You stay
-  signed in and keep your data. On the first start the old launcher entry
-  and autostart entry go away, and the quick-entry shortcut is written again.
-- **Quick entry.** `dingen capture` and a shortcut set in Settings > General
-  open a small drawer at the top of the screen. Enter puts the task in the
-  Inbox (or Today, This Evening, a date) and keeps it open.
-- **Command line:** `dingen add`, `dingen capture`, `dingen shortcut`;
-  `today --json` lists the `commands` of the build.
-- **Offline first.** What you type, move, complete or delete shows at once,
-  also with no network or a server that does not answer; it syncs when the
-  server is back.
-- **Dragging.** A line shows where a task lands, between two tasks or above
-  the first or below the last, in every list that can be reordered.
-  Dropping between or below the tasks of This Evening plans it for the
-  evening too, and a project, area or list in the sidebar lights up when a
-  drop lands there.
-- **Moving by dragging asks first.** Dropping a task in the group of another
-  project or area (Today by project, Anytime, Someday) asks "Move … to …?";
-  Cancel leaves it where it was. Within its own group a drop only reorders.
-- **Changing your password** also signs out your other devices, unless you
-  untick it; this device stays signed in, and agents and Claude connections
+The release candidate for 1.0.0: quick entry from anywhere on the desktop,
+offline first, and a new application id. A pre-release for x86_64 Linux,
+with the rules of Dingen 1.0.0-rc.1.
+
+**Upgrading**
+
+- The sync protocol is unchanged (4): this version works with every server
+  from 1.0.0-beta.1. Signing out your other devices when you change your
+  password needs a server of 1.0.0-rc.1; an older one saves the password
+  and leaves the other devices signed in.
+- The application id is now `app.dingen.client` (was
+  `io.github.kleijnict.Dingen`). Nothing to do: on the first start you stay
+  signed in with your data, the old launcher entry, icon and autostart entry
+  go away (a new autostart entry is written when "Start when you sign in"
+  is on), and a quick-entry shortcut is written again with the same keys.
+- Quick entry's shortcut is a Hyprland bind (Omarchy): Settings → General
+  writes it to `~/.config/hypr/dingen.lua` (or `dingen.conf`) and one line
+  that loads it. On other desktops, bind `dingen capture` to a key yourself.
+
+### Added
+
+- **Quick entry.** `dingen capture`, or a shortcut you set in Settings →
+  General, opens a small drawer at the top of the screen, on every
+  workspace and also when the window is closed. Type a title (and notes),
+  pick Inbox, Today, This Evening or a date, and Enter saves it and keeps
+  the drawer open for the next one; Escape or an empty Enter closes it.
+- **A command line for other programs** (`docs/cli.md`): `dingen today
+  --json`, `complete`, `reopen`, `open`, `add`, `capture` and `shortcut`;
+  `today --json` lists the `commands` the build has.
+- **A soft sound when you check something off**, a task or a project, once
+  per action. It never pauses other audio, is silent on Do Not Disturb,
+  and can be turned off in Settings → General.
+- **A line where a dragged task lands**, between two tasks or above the
+  first or below the last, in every list that can be reordered; a project,
+  area or list in the sidebar lights up when a drop lands there.
+- **Changing your password** offers "Also sign out on your other devices",
+  on by default. This device stays signed in; agents and Claude connections
   keep working.
+
+### Changed
+
+- **Offline first.** What you type, move, complete or delete shows at
+  once, also without a network or with a server that does not answer; it
+  syncs when the server is back, and the status says Offline at once when
+  the network goes.
+- **Syncing** as the spec says: every 15 seconds while the window can be
+  seen (also beside another window, without the focus), at once when it
+  becomes visible again or the network comes back; hidden, every minute.
+- **Dragging between groups asks first.** Dropping a task in the group of
+  another project or area (Today by project, Anytime, Someday), or in the
+  group without one, asks "Move … to …?"; Cancel leaves it where it was.
+  Within its own project a drop only reorders.
+- **This Evening takes a drop** between or below its tasks too, not only
+  on its heading.
+- **Mark as done in a reminder's notification** is silent: the sound is
+  for the app's own controls.
+- **The application id** is `app.dingen.client` (see Upgrading).
+
+### Fixed
+
+- Dates are written in the app's language whatever locales the system has
+  (Dutch dates on a system with only an English locale).
+- The Evening switch of the When picker works for a selection of tasks.
+- Titles of new tasks no longer stay "New task" while a sync waits for a
+  server that does not answer.
+- Dragging a task back from This Evening to the day moves it at once.
+- An empty new task closed with Enter goes away at once.
 
 ## 1.0.0-beta.5
 

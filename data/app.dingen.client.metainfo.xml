@@ -118,6 +118,14 @@
   </screenshots>
 
   <releases>
+    <release version="1.0.0~rc.1" date="2026-12-04" type="development">
+      <description>
+        <p>Quick entry: a small drawer at the top of the screen from a shortcut or dingen capture, on every workspace.</p>
+        <p>Offline first: what you type, move, complete or delete shows at once, also without a network.</p>
+        <p>A line shows where a dragged task lands, and moving it to another project asks first.</p>
+        <p>The application id is now app.dingen.client; the move from the old id is automatic.</p>
+      </description>
+    </release>
     <release version="1.0.0~beta.5" date="2026-12-01" type="development">
       <description>
         <p>Today as in Things: the day's appointments on top, then the tasks of the day, then This Evening; the evening is the only daypart.</p>
