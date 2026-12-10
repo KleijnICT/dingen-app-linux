@@ -18,6 +18,10 @@ last number counts this app's own fixes.
 
 ### Fixed
 
+- Moving an open instance of a repeating task to the Inbox or to a day now
+  moves its series too, as moving it to a project or area already did; moving
+  it to the Inbox, Anytime or Someday keeps the series' evening and reminder
+  (the core `core-v1.0.0-rc.2`, conformance set 7).
 - Long checklist items ran past the right edge of the task panel. They now
   wrap onto more lines within it, also while you edit them, and long words
   and addresses break too.
