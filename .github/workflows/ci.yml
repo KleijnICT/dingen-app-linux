@@ -10,7 +10,20 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-24.04
+    # x86_64, and aarch64 on GitHub's arm64 runner (built and tested there,
+    # not cross-compiled).
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: check
+            runner: ubuntu-24.04
+            artifact: dingen-develop
+          - name: check-aarch64
+            runner: ubuntu-24.04-arm
+            artifact: dingen-develop-aarch64
     steps:
       - uses: actions/checkout@v4
       - name: GTK and libadwaita
@@ -31,13 +44,14 @@ jobs:
       - name: Build
         run: cargo build --release
       # On develop, the build as a release archive to try before a release
-      # (README, "Trying develop"): gh run download -n dingen-develop.
+      # (README, "Trying develop"): gh run download -n dingen-develop (x86_64)
+      # or -n dingen-develop-aarch64.
       - name: Pack (develop)
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         run: scripts/package.sh
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         with:
-          name: dingen-develop
+          name: ${{ matrix.artifact }}
           path: dist/*.tar.gz*
           retention-days: 14

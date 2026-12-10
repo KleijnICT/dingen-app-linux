@@ -36,8 +36,17 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   build:
-    runs-on: ubuntu-24.04
+    # x86_64, and aarch64 on GitHub's arm64 runner (not cross-compiled).
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - name: GTK and libadwaita
@@ -61,9 +70,10 @@ jobs:
         run: |
           scripts/package.sh
           test "$(target/release/dingen --version)" = "Dingen ${{ needs.version.outputs.version }}"
+          test -f "dist/dingen-${{ needs.version.outputs.version }}-${{ matrix.arch }}-linux.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
-          name: dist
+          name: dist-${{ matrix.arch }}
           path: dist/*.tar.gz*
 
   release:
@@ -73,7 +83,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          pattern: dist-*
+          merge-multiple: true
           path: dist
       - name: Tag and GitHub release
         env:
