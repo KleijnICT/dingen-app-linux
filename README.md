@@ -96,6 +96,24 @@ with `sudo pacman -R dingen-bin` (your data stays). The `PKGBUILD` always
 names the latest release. Use either this package or `install.sh`, not
 both.
 
+### Trying develop
+
+Every push to `develop` that passes CI leaves the same archive as an
+artifact named `dingen-develop`, kept for 14 days. It carries the version of
+the last release, so `dingen --version` does not tell it apart. Downloading
+it needs a GitHub login (`gh auth login`):
+
+```sh
+gh run download -R KleijnICT/dingen-app-linux -n dingen-develop \
+  "$(gh run list -R KleijnICT/dingen-app-linux -b develop -w CI -s success -L 1 --json databaseId -q '.[0].databaseId')"
+sha256sum -c dingen-*-x86_64-linux.tar.gz.sha256
+tar xzf dingen-*-x86_64-linux.tar.gz
+dingen-*-x86_64-linux/install.sh
+```
+
+Then restart Dingen if it runs (Quit from its menu, or `Ctrl+Q`, and start
+it again). Installing a release archive or `dingen-bin` later replaces it.
+
 ## Building
 
 You need Rust, GTK 4.12 or newer and libadwaita 1.5 or newer (on Arch and

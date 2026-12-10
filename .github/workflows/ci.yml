@@ -30,3 +30,14 @@ jobs:
         run: dev/gtk-test.sh
       - name: Build
         run: cargo build --release
+      # On develop, the build as a release archive to try before a release
+      # (README, "Trying develop"): gh run download -n dingen-develop.
+      - name: Pack (develop)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        run: scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        with:
+          name: dingen-develop
+          path: dist/*.tar.gz*
+          retention-days: 14
