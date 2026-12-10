@@ -12,6 +12,7 @@ dingen open                  # bring up the window on Today (start it if needed)
 dingen open today            # the same
 dingen open task <task id>   # bring up the window on that task
 dingen add [--when …] [--notes …] [--] <title>   # a new task, as quick capture
+echo "<title>" | dingen add --stdin [--when …] [--notes …]   # the same, title on stdin
 dingen capture               # the quick-entry drawer
 dingen shortcut "SUPER + CTRL + ALT + SPACE"   # its Hyprland shortcut (or: off)
 ```
@@ -44,9 +45,15 @@ and exits 0 with nothing on stdout).
 | --- | --- | --- |
 | 0 | done | the answer |
 | 1 | failed (the replica could not be read or written) | `{"version":1,"error":"replica"}` |
-| 2 | usage | nothing; the usage on stderr |
+| 2 | usage | nothing; the usage (or, for `add --stdin`, a fixed line) on stderr |
 | 3 | not signed in | `{"version":1,"error":"signed-out"}` |
 | 4 | no such task | `{"version":1,"error":"not-found"}` |
+
+What a command writes to stderr is fixed text: the usage, a fixed line, or
+a note from the first start with the new application id (paths of files it
+moved). It never holds a task's title or notes, or the email address the
+app is signed in with. Those are only on stdout, in the answer (`account` in
+`today --json` is the email address).
 
 ## `dingen today --json`
 
@@ -115,7 +122,7 @@ without it, so ignore what you do not know.
 | `tasks[].checklist` | `{done, total}`, or `null` without a checklist. |
 | `tasks[].reminder` | The time (`HH:MM`) of a reminder today, or `null`. |
 | `tasks[].repeats` | An instance of a repeating task. |
-| `commands` | The commands this build knows: `today`, `complete`, `reopen`, `open`, `add`, `capture`, `shortcut`. Missing in builds before `add`. |
+| `commands` | The commands this build knows: `today`, `complete`, `reopen`, `open`, `add`, `add-stdin` (`dingen add --stdin`), `capture`, `shortcut`. Missing in builds before `add`; `add-stdin` is missing before 1.0.0-rc.2. |
 
 ## `dingen complete <id>` and `dingen reopen <id>`
 
@@ -171,6 +178,34 @@ Otherwise this command writes it to the replica and syncs for at most
 Exit 2 (usage) covers an unknown `--when`, a missing title and a title that
 is empty after trimming. Exit 3 means not signed in. Exit 1 means the
 replica could not be written.
+
+### The title on stdin: `dingen add --stdin`
+
+```sh
+printf '%s\n' "$title" | dingen add --stdin [--when …] [--notes <text>]
+```
+
+The arguments of a process can be read by every user of the machine (`ps`,
+`/proc/<pid>/cmdline`), stdin cannot. With `--stdin` the title is read from
+stdin and is in no process's arguments: not in this command's, and not in
+the app's (a running app reads the stdin of the command over D-Bus). Use it
+when a title should stay private, as the Omarchy plugin does. Check that
+`commands` in `today --json` lists `add-stdin` first; an older build does
+not know `--stdin` and exits 2.
+
+- The title is the first line on stdin, as UTF-8: it ends at the first line
+  break or at the end of stdin. What follows the line break is not read,
+  and the command does not wait for stdin to close.
+- It becomes one line as with a title argument (tabs and a `\r` become
+  spaces, the ends are trimmed) and may then have at most 500 characters.
+- `--when` and `--notes` work as above. A title argument (or `--`) next to
+  `--stdin` is a usage error.
+- The answer and exit codes are those of `dingen add`. An empty title (no
+  input, or a blank first line), a title over 500 characters and a first
+  line that is not UTF-8 exit 2 with one fixed line on stderr
+  (`dingen: the title on stdin is empty`, `… is longer than 500
+  characters`, `… is not UTF-8`); it never repeats what was read. Exit 1
+  with `dingen: stdin could not be read` when stdin cannot be read.
 
 ## `dingen capture`
 

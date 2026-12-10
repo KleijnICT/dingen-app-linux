@@ -463,7 +463,12 @@ impl Worker {
         };
         let now = dates::instant_from_ms(hlc::wall_now());
         if let Err(error) = edit::write_all(replica, &ops, &today, &now, &mut ids::ulid) {
-            eprintln!("writing failed: {error}");
+            // A fixed message: the error may hold what was written (a title).
+            eprintln!("dingen: writing to the replica failed");
+            #[cfg(debug_assertions)]
+            eprintln!("dev: {error}");
+            #[cfg(not(debug_assertions))]
+            let _ = error;
         }
         self.show_account();
         self.sync_due = Some(Instant::now() + SYNC_AFTER_EDIT);

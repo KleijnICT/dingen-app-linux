@@ -4,6 +4,19 @@ Versions follow the rules in the README ("Versioning"): until 1.0.0 they
 follow the Dingen app; from 1.0.0 the minor is the shared feature set and the
 last number counts this app's own fixes.
 
+## Unreleased
+
+### Added
+
+- `dingen add --stdin` reads the new task's title from stdin (one line, at
+  most 500 characters), so it is in no process's arguments. `today --json`
+  lists it as `add-stdin` in `commands`. The Omarchy plugin uses it.
+
+### Changed
+
+- A failed write to the replica says so on stderr in a fixed line, without
+  the error's details.
+
 ## 1.0.0-rc.1
 
 The release candidate for 1.0.0: quick entry from anywhere on the desktop,

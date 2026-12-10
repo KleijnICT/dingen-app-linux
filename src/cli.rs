@@ -1,7 +1,8 @@
 //! The command line for other programs, such as the Omarchy bar plugin
 //! (`docs/cli.md`): `dingen today --json`, `dingen complete <id>`,
 //! `dingen reopen <id>`, `dingen open [today | task <id>]`,
-//! `dingen add [--when …] [--notes …] [--] <title>`, `dingen capture`.
+//! `dingen add [--when …] [--notes …] [--] <title>`, `dingen add --stdin`,
+//! `dingen capture`.
 //!
 //! The app is one GApplication per application id. When it runs (also in
 //! the background) a command goes to THAT process over D-Bus and is answered
@@ -14,6 +15,7 @@ use dingen_core::actions::Action;
 use dingen_core::model::{Account, When};
 use dingen_core::today::{self, Event, Span};
 use dingen_core::{misc, views};
+use gtk::glib;
 use serde_json::{json, Value};
 
 /// The version of the JSON format; raised when a field changes meaning or
@@ -36,6 +38,12 @@ pub enum Command {
     Open(Option<String>),
     /// A new task, as quick capture makes it.
     Add(NewTask),
+    /// `add --stdin`: the same, with the title read from stdin, so that it is
+    /// not in the arguments of any process.
+    AddStdin {
+        notes: Option<String>,
+        when: AddWhen,
+    },
     /// The quick-entry drawer.
     Capture,
     /// The quick-entry shortcut, as the button in Settings sets it (`None`:
@@ -44,9 +52,25 @@ pub enum Command {
 }
 
 /// The commands this build knows, for `today --json` (`commands`).
-pub const COMMANDS: [&str; 7] = [
-    "today", "complete", "reopen", "open", "add", "capture", "shortcut",
+/// `add-stdin` is `dingen add --stdin`.
+pub const COMMANDS: [&str; 8] = [
+    "today",
+    "complete",
+    "reopen",
+    "open",
+    "add",
+    "add-stdin",
+    "capture",
+    "shortcut",
 ];
+
+/// The longest title `add --stdin` takes, in characters.
+pub const STDIN_TITLE_MAX: usize = 500;
+
+/// How much of stdin `add --stdin` reads at most, in bytes: a title of
+/// `STDIN_TITLE_MAX` characters of four bytes each, its line break and
+/// room to spare.
+const STDIN_READ_MAX: usize = 4096;
 
 /// What `dingen add` makes.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,12 +138,14 @@ pub fn one_line(title: &str) -> Option<String> {
 pub const USAGE: &str =
     "usage: dingen today --json | dingen complete <id> | dingen reopen <id> | dingen open [today | task <id>]
        dingen add [--when today|evening|anytime|someday|YYYY-MM-DD] [--notes <text>] [--] <title>
+       dingen add --stdin [--when …] [--notes <text>]   (the title is the first line on stdin)
        dingen capture | dingen shortcut \"SUPER + CTRL + ALT + SPACE\" | dingen shortcut off";
 
 fn parse_add(words: &[&str]) -> Result<Command, &'static str> {
     let mut when = AddWhen::Inbox;
     let mut notes = None;
     let mut title = None;
+    let mut stdin = false;
     let mut rest = words.iter();
     while let Some(word) = rest.next() {
         let (flag, inline) = match word.split_once('=') {
@@ -138,6 +164,7 @@ fn parse_add(words: &[&str]) -> Result<Command, &'static str> {
                     notes = Some(value).filter(|n| !n.is_empty());
                 }
             }
+            "--stdin" if inline.is_none() => stdin = true,
             "--" => {
                 let words: Vec<&&str> = rest.by_ref().collect();
                 if title.is_some() || words.len() != 1 {
@@ -150,8 +177,128 @@ fn parse_add(words: &[&str]) -> Result<Command, &'static str> {
             _ => return Err(USAGE),
         }
     }
+    if stdin {
+        return match title {
+            None => Ok(Command::AddStdin { notes, when }),
+            Some(_) => Err(USAGE),
+        };
+    }
     let title = title.as_deref().and_then(one_line).ok_or(USAGE)?;
     Ok(Command::Add(NewTask { title, notes, when }))
+}
+
+/// Why `add --stdin` has no title. The messages are fixed: they never
+/// repeat what was read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum StdinTitle {
+    Empty,
+    TooLong,
+    NotUtf8,
+}
+
+impl StdinTitle {
+    pub fn message(self) -> &'static str {
+        match self {
+            StdinTitle::Empty => "dingen: the title on stdin is empty",
+            StdinTitle::TooLong => "dingen: the title on stdin is longer than 500 characters",
+            StdinTitle::NotUtf8 => "dingen: the title on stdin is not UTF-8",
+        }
+    }
+}
+
+/// The title of `add --stdin` from what was read: the first line (up to a
+/// line break or the end), as one line the way the title field keeps it,
+/// at most `STDIN_TITLE_MAX` characters. `complete` says whether the end
+/// of stdin was reached (else reading stopped at `STDIN_READ_MAX`).
+pub fn stdin_title(read: &[u8], complete: bool) -> Result<String, StdinTitle> {
+    let line = match read.iter().position(|&b| b == b'\n') {
+        Some(end) => &read[..end],
+        None if complete => read,
+        None => return Err(StdinTitle::TooLong),
+    };
+    let line = std::str::from_utf8(line).map_err(|_| StdinTitle::NotUtf8)?;
+    let title = one_line(line).ok_or(StdinTitle::Empty)?;
+    if title.chars().count() > STDIN_TITLE_MAX {
+        return Err(StdinTitle::TooLong);
+    }
+    Ok(title)
+}
+
+/// Reads stdin up to the first line break, the end, or `STDIN_READ_MAX`
+/// bytes; `true` with it when the end was reached.
+async fn read_first_line(stdin: &gio::InputStream) -> Result<(Vec<u8>, bool), glib::Error> {
+    use gio::prelude::InputStreamExtManual;
+    let mut read = Vec::new();
+    loop {
+        let (buffer, n) = stdin
+            .read_future(vec![0u8; 1024], glib::Priority::DEFAULT)
+            .await
+            .map_err(|(_, error)| error)?;
+        if n == 0 {
+            return Ok((read, true));
+        }
+        read.extend_from_slice(&buffer[..n]);
+        if read.contains(&b'\n') || read.len() >= STDIN_READ_MAX {
+            return Ok((read, false));
+        }
+    }
+}
+
+thread_local! {
+    /// The exit code of a command that ended after its handler returned,
+    /// for `main` (GLib exits 0 on its own then).
+    static LATE_EXIT: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
+}
+
+/// The exit code a local `add --stdin` ended with, if one did.
+pub fn late_exit() -> Option<i32> {
+    LATE_EXIT.with(|late| late.get())
+}
+
+/// `dingen add --stdin`: reads the title from the stdin of the process that
+/// was started (also over D-Bus, from the running app) without blocking the
+/// app, then adds the task as `add` does. The answer and the exit code go to
+/// that process when the task is made.
+pub fn add_stdin(
+    app: &adw::Application,
+    line: &gio::ApplicationCommandLine,
+    notes: Option<String>,
+    when: AddWhen,
+) {
+    use gio::prelude::{ApplicationCommandLineExt, ApplicationCommandLineExtManual, ApplicationExtManual};
+    let hold = app.hold();
+    let app = app.clone();
+    let line = line.clone();
+    glib::spawn_future_local(async move {
+        let code = match line.stdin() {
+            None => {
+                line.printerr_literal("dingen: stdin could not be read\n");
+                EXIT_FAILED
+            }
+            Some(stdin) => match read_first_line(&stdin).await {
+                Err(_) => {
+                    line.printerr_literal("dingen: stdin could not be read\n");
+                    EXIT_FAILED
+                }
+                Ok((read, complete)) => match stdin_title(&read, complete) {
+                    Err(why) => {
+                        line.printerr_literal(&format!("{}\n", why.message()));
+                        EXIT_USAGE
+                    }
+                    Ok(title) => {
+                        let task = NewTask { title, notes, when };
+                        run(&app, Command::Add(task), &|text: &str| line.print_literal(text))
+                    }
+                },
+            },
+        };
+        line.set_exit_code(glib::ExitCode::from(code as u8));
+        if !line.is_remote() {
+            LATE_EXIT.with(|late| late.set(Some(code)));
+        }
+        drop(line);
+        drop(hold);
+    });
 }
 
 /// The command in the arguments after the program's name; `None` when they
@@ -459,6 +606,8 @@ pub fn run(app: &adw::Application, command: Command, out: &dyn Fn(&str)) -> i32 
         Command::Complete(id) => toggle(&id, true, &print),
         Command::Reopen(id) => toggle(&id, false, &print),
         Command::Add(task) => add(&task, &print),
+        // Read from stdin first, by `add_stdin` (main.rs).
+        Command::AddStdin { .. } => EXIT_USAGE,
         Command::Shortcut(keys) => {
             let app_id = gio::prelude::ApplicationExt::application_id(app)
                 .map(|id| id.to_string())
@@ -692,6 +841,27 @@ mod tests {
         assert_eq!(p(&["add", "a", "b"]), Some(Err(USAGE)));
         assert_eq!(p(&["add", "-x", "a"]), Some(Err(USAGE)));
         assert_eq!(p(&["add", "--", "a", "b"]), Some(Err(USAGE)));
+        assert_eq!(
+            p(&["add", "--stdin"]),
+            Some(Ok(Command::AddStdin {
+                notes: None,
+                when: AddWhen::Inbox
+            }))
+        );
+        assert_eq!(
+            p(&["add", "--when", "evening", "--stdin", "--notes=Oat"]),
+            Some(Ok(Command::AddStdin {
+                notes: Some("Oat".into()),
+                when: AddWhen::Evening
+            }))
+        );
+        assert_eq!(
+            p(&["add", "--stdin", "Buy milk"]),
+            Some(Err(USAGE)),
+            "a title too"
+        );
+        assert_eq!(p(&["add", "--stdin", "--", "x"]), Some(Err(USAGE)));
+        assert_eq!(p(&["add", "--stdin=yes"]), Some(Err(USAGE)));
         assert_eq!(p(&["capture"]), Some(Ok(Command::Capture)));
         assert_eq!(
             p(&["shortcut", "SUPER + CTRL + ALT + SPACE"]),
@@ -858,6 +1028,39 @@ mod tests {
             answer,
             json!({ "version": 1, "ok": true, "id": "N2", "title": "Buy milk", "pushed": true })
         );
+    }
+
+    #[test]
+    fn the_stdin_title_is_one_bounded_line() {
+        assert_eq!(stdin_title(b"Buy milk\n", false), Ok("Buy milk".into()));
+        assert_eq!(
+            stdin_title(b"Buy milk", true),
+            Ok("Buy milk".into()),
+            "no line break"
+        );
+        assert_eq!(
+            stdin_title(b" Buy\tmilk \r\nmore\n", false),
+            Ok("Buy milk".into())
+        );
+        assert_eq!(stdin_title(b"", true), Err(StdinTitle::Empty));
+        assert_eq!(stdin_title(b"  \n", false), Err(StdinTitle::Empty));
+        assert_eq!(
+            stdin_title(b"\nBuy milk\n", false),
+            Err(StdinTitle::Empty),
+            "the first line"
+        );
+        assert_eq!(stdin_title(b"\xff\xfe\n", false), Err(StdinTitle::NotUtf8));
+        let most = "é".repeat(STDIN_TITLE_MAX);
+        assert_eq!(stdin_title(most.as_bytes(), true), Ok(most.clone()));
+        let more = format!("{most}x\n");
+        assert_eq!(stdin_title(more.as_bytes(), false), Err(StdinTitle::TooLong));
+        assert_eq!(
+            stdin_title(&[b'a'; STDIN_READ_MAX], false),
+            Err(StdinTitle::TooLong)
+        );
+        for why in [StdinTitle::Empty, StdinTitle::TooLong, StdinTitle::NotUtf8] {
+            assert!(why.message().starts_with("dingen: "));
+        }
     }
 
     #[test]
