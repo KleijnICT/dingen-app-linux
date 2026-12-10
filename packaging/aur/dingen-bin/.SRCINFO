@@ -1,6 +1,6 @@
 pkgbase = dingen-bin
 	pkgdesc = A calm GTD task manager for your own Dingen server (GTK4 client)
-	pkgver = 1.0.0beta.5
+	pkgver = 1.0.0rc.1
 	pkgrel = 1
 	url = https://dingen.app
 	arch = x86_64
@@ -18,7 +18,7 @@ pkgbase = dingen-bin
 	conflicts = dingen
 	options = !strip
 	options = !debug
-	source = https://github.com/KleijnICT/dingen-app-linux/releases/download/v1.0.0-beta.5/dingen-1.0.0-beta.5-x86_64-linux.tar.gz
-	sha256sums = 823f137c61dc34ca5bd5c236348e9e3d5967f130b3176d4597b0c14876558245
+	source = https://github.com/KleijnICT/dingen-app-linux/releases/download/v1.0.0-rc.1/dingen-1.0.0-rc.1-x86_64-linux.tar.gz
+	sha256sums = 9046a7bf84adce4367fb4ec14d4734af532b88da13b23feb30c32ca971f1d779
 
 pkgname = dingen-bin

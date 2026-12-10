@@ -3,7 +3,7 @@
 # update it with packaging/aur/update.sh <version>.
 
 pkgname=dingen-bin
-_relver=1.0.0-beta.5
+_relver=1.0.0-rc.1
 pkgver=${_relver//-/}
 pkgrel=1
 pkgdesc="A calm GTD task manager for your own Dingen server (GTK4 client)"
@@ -16,7 +16,7 @@ provides=('dingen')
 conflicts=('dingen')
 options=('!strip' '!debug')
 source=("https://github.com/KleijnICT/dingen-app-linux/releases/download/v${_relver}/dingen-${_relver}-x86_64-linux.tar.gz")
-sha256sums=('823f137c61dc34ca5bd5c236348e9e3d5967f130b3176d4597b0c14876558245')
+sha256sums=('9046a7bf84adce4367fb4ec14d4734af532b88da13b23feb30c32ca971f1d779')
 
 package() {
   cd "dingen-${_relver}-x86_64-linux"
