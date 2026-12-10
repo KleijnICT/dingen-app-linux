@@ -113,6 +113,13 @@ d add -- "Buy milk"
 d add --when evening --notes "two
 lines" -- "-5 kg of flour"
 echo "== not running: add, usage"; d add --when tomorrow -- x; d add -- "   "
+echo "== not running: add --stdin (the first line; a second line is not read)"
+printf 'Pay the bill\nnot this line\n' | d add --stdin --when today --notes "from stdin"
+echo "== not running: add --stdin, no line break at the end"; printf 'Water the fern' | d add --stdin
+echo "== not running: add --stdin, refused (empty, blank, 501 characters, not UTF-8, a title too)"
+printf '' | d add --stdin; printf '  \n' | d add --stdin
+python3 -I -c 'print("x" * 501)' | d add --stdin; printf '\xff\n' | d add --stdin
+d add --stdin "Buy milk" </dev/null
 echo "== not running: the evening task is in today, commands listed"
 "$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print([ (t["title"], t["evening"]) for t in j["tasks"] if "flour" in t["title"]], j.get("commands"))'
 echo "== usage"; d today; d complete
@@ -126,6 +133,19 @@ echo "== running: complete $id"; d complete "$id"
 echo "== running: reopen"; d reopen "$id"
 echo "== running: add"; d add --when today -- "Ring the glazier"
 "$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print("running", j["running"], [(t["id"], t["evening"]) for t in j["tasks"] if "glazier" in t["title"]])'
+echo "== running: add --stdin; stdin stays open after the line"
+{ printf 'Feed the cat\n'; sleep 3; } | {
+  start=$(date +%s%N); "$DINGEN" add --stdin --when today; code=$?
+  echo "exit $code in $(( ($(date +%s%N) - start) / 1000000 )) ms (the writer keeps stdin open 3000 ms)"
+}
+echo "== running: while one add --stdin waits for its line, the app answers others"
+{ sleep 2; printf 'Slow line\n'; } | "$DINGEN" add --stdin --when today >"$WORK/slow.json" &
+slow=$!
+sleep 0.5; start=$(date +%s%N)
+"$DINGEN" today --json >/dev/null; echo "today answered in $(( ($(date +%s%N) - start) / 1000000 )) ms"
+wait "$slow"; echo "slow add: exit $? $(cat "$WORK/slow.json")"
+printf '' | d add --stdin
+"$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print([t["title"] for t in j["tasks"] if t["title"] in ("Pay the bill","Feed the cat","Slow line")])'
 echo "== running: capture (the drawer)"; d capture
 sleep 2; "$DINGEN" today --json | python3 -I -c 'import json,sys; j=json.load(sys.stdin); print("later", [t["id"] for t in j["tasks"] if "glazier" in t["title"]])'
 sleep 1

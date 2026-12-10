@@ -86,6 +86,11 @@ fn main() -> glib::ExitCode {
                 line.printerr_literal(&format!("{usage}\n"));
                 cli::EXIT_USAGE
             }
+            Some(Ok(cli::Command::AddStdin { notes, when })) => {
+                // Answered when stdin has been read (`cli::add_stdin`).
+                cli::add_stdin(app, line, notes, when);
+                cli::EXIT_OK
+            }
             Some(Ok(command)) => cli::run(app, command, &|text: &str| line.print_literal(text)),
             None => {
                 let links: Vec<gio::File> = args
@@ -121,5 +126,10 @@ fn main() -> glib::ExitCode {
     app.set_accels_for_action("win.sync", &["<Control>r", "F5"]);
     app.set_accels_for_action("win.search", &["<Control>f"]);
     app.set_accels_for_action("win.settings", &["<Control>comma"]);
-    app.run()
+    let code = app.run();
+    // A local `add --stdin` ends after its handler returned.
+    match cli::late_exit() {
+        Some(late) => glib::ExitCode::from(late as u8),
+        None => code,
+    }
 }
