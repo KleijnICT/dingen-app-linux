@@ -8,6 +8,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 bin="${XDG_BIN_HOME:-$HOME/.local/bin}"
 share="${XDG_DATA_HOME:-$HOME/.local/share}"
 id=app.dingen.client
+# The processor the archive is for (scripts/package.sh fills it in).
+built_for=
 # The id before 1.0.0-rc.1: its launcher entry, icon and metainfo go.
 old=io.github.kleijnict.Dingen
 remove_old() {
@@ -19,6 +21,13 @@ if [ "${1:-}" = "--remove" ]; then
   rm -f "$bin/dingen" "$share/applications/$id.desktop" "$share/icons/hicolor/512x512/apps/$id.png" "$share/metainfo/$id.metainfo.xml"
   echo "Dingen is removed. Your data in $share/dingen is kept."
   exit 0
+fi
+
+machine=$(uname -m)
+if [ -n "$built_for" ] && [ "$built_for" != "$machine" ]; then
+  echo "This archive is for $built_for, but this computer is $machine." >&2
+  echo "Download dingen-<version>-$machine-linux.tar.gz instead." >&2
+  exit 1
 fi
 
 install -Dm755 "$here/dingen" "$bin/dingen"

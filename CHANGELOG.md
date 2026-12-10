@@ -11,6 +11,10 @@ last number counts this app's own fixes.
 - `dingen add --stdin` reads the new task's title from stdin (one line, at
   most 500 characters), so it is in no process's arguments. `today --json`
   lists it as `add-stdin` in `commands`. The Omarchy plugin uses it.
+- An archive for aarch64 (64-bit ARM, such as Omarchy on an Apple Silicon
+  MacBook with Asahi Linux), built on GitHub's arm64 runner, next to the
+  x86_64 one: `dingen-<version>-aarch64-linux.tar.gz`. `install.sh` refuses
+  an archive for another processor.
 
 ### Changed
 

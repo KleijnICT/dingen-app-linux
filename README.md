@@ -13,7 +13,7 @@ offline, and syncs when it can.
 > in here with its address. There is no public hosted service yet; Dingen's
 > own server is by invitation only.
 
-Install it from the [releases page](#installing) (x86_64), on Arch and
+Install it from the [releases page](#installing) (x86_64 and aarch64), on Arch and
 Omarchy [as a pacman package](#arch-and-omarchy-a-pacman-package), or
 [build it](#building).
 
@@ -59,28 +59,37 @@ own.
 
 Each release on the
 [releases page](https://github.com/KleijnICT/dingen-app-linux/releases) has
-an archive for x86_64 Linux with GTK 4.12 and libadwaita 1.5 or newer (Arch
-and Omarchy, Fedora 40, Ubuntu 24.04, Debian 13 and later), and its SHA-256.
+an archive for Linux with GTK 4.12 and libadwaita 1.5 or newer (Arch and
+Omarchy, Fedora 40, Ubuntu 24.04, Debian 13 and later) for each processor,
+with its SHA-256. `uname -m` tells which one you need:
+
+| `uname -m` | Archive | For example |
+| --- | --- | --- |
+| `x86_64` | `dingen-<version>-x86_64-linux.tar.gz` | Intel and AMD PCs and laptops |
+| `aarch64` | `dingen-<version>-aarch64-linux.tar.gz` | Apple Silicon Macs with Asahi Linux (Omarchy on a MacBook M1/M2), other 64-bit ARM |
+
+The aarch64 archive is built from 1.0.0-rc.2 on.
 You also need `secret-tool` to keep the session in the system keyring (on
 Arch and Omarchy: `sudo pacman -S --needed gtk4 libadwaita libsecret`; on
 Debian and Ubuntu: `sudo apt install libgtk-4-1 libadwaita-1-0
 libsecret-tools`).
 
 ```sh
-v=1.0.0-rc.1
-gh release download v$v -R KleijnICT/dingen-app-linux   # or download both files from the page
-sha256sum -c dingen-$v-x86_64-linux.tar.gz.sha256
-tar xzf dingen-$v-x86_64-linux.tar.gz
-dingen-$v-x86_64-linux/install.sh   # into ~/.local, with a launcher entry
+v=1.0.0-rc.1 arch=$(uname -m)
+gh release download v$v -R KleijnICT/dingen-app-linux -p "dingen-$v-$arch-linux.tar.gz*"   # or download both files from the page
+sha256sum -c dingen-$v-$arch-linux.tar.gz.sha256
+tar xzf dingen-$v-$arch-linux.tar.gz
+dingen-$v-$arch-linux/install.sh   # into ~/.local, with a launcher entry
 ```
 
 To update, do the same with the newer archive; `install.sh --remove` takes
-Dingen away again (your data stays). On other processors (such as Apple
-Silicon under Asahi), build it yourself.
+Dingen away again (your data stays). `install.sh` refuses an archive for
+another processor. On other processors, build it yourself.
 
 ### Arch and Omarchy: a pacman package
 
-The package `dingen-bin` installs the same release archive through pacman,
+The package `dingen-bin` installs the same release archive through pacman
+(x86_64 for now; on aarch64 use the archive above),
 so it is updated and removed like any other package. It is not on the AUR
 yet (the AUR does not take new accounts at the moment); until it is, build
 it from this repository:
@@ -98,13 +107,15 @@ both.
 
 ### Trying develop
 
-Every push to `develop` that passes CI leaves the same archive as an
-artifact named `dingen-develop`, kept for 14 days. It carries the version of
+Every push to `develop` that passes CI leaves the same archives as
+artifacts, kept for 14 days: `dingen-develop` (x86_64) and
+`dingen-develop-aarch64`. It carries the version of
 the last release, so `dingen --version` does not tell it apart. Downloading
 it needs a GitHub login (`gh auth login`):
 
 ```sh
-gh run download -R KleijnICT/dingen-app-linux -n dingen-develop \
+name=dingen-develop; [ "$(uname -m)" = aarch64 ] && name=dingen-develop-aarch64
+gh run download -R KleijnICT/dingen-app-linux -n "$name" \
   "$(gh run list -R KleijnICT/dingen-app-linux -b develop -w CI -s success -L 1 --json databaseId -q '.[0].databaseId')"
 sha256sum -c dingen-*-x86_64-linux.tar.gz.sha256
 tar xzf dingen-*-x86_64-linux.tar.gz
@@ -129,9 +140,10 @@ scripts/install.sh        # install for this user, with a launcher entry
 
 Every push to `main` is a release (`.github/workflows/release.yml`): the
 version comes from `Cargo.toml`, `CHANGELOG.md` must have an entry for it,
-and the run fails when that version was already released. It tests, builds,
-packs the archive with `scripts/package.sh`, tags `v<version>` and publishes
-it (a pre-release when the version has a `-`).
+and the run fails when that version was already released. It tests, builds
+and packs the archive with `scripts/package.sh` on an x86_64 and on an
+arm64 runner of GitHub (each builds for its own processor), tags
+`v<version>` and publishes both (a pre-release when the version has a `-`).
 
 ## Versioning
 
