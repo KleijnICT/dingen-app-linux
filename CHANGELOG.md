@@ -12,6 +12,12 @@ last number counts this app's own fixes.
   most 500 characters), so it is in no process's arguments. `today --json`
   lists it as `add-stdin` in `commands`. The Omarchy plugin uses it.
 
+### Fixed
+
+- Long checklist items ran past the right edge of the task panel. They now
+  wrap onto more lines within it, also while you edit them, and long words
+  and addresses break too.
+
 ### Changed
 
 - A failed write to the replica says so on stderr in a fixed line, without

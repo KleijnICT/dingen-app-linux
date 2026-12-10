@@ -1,0 +1,45 @@
+// Long checklist items wrap within the panel, also while edited (dev/headless.sh … plain).
+resize:1280x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+click:#nav:inbox
+wait:800
+action:win.new-task
+wait:800
+fill:#edit:title=Packing list
+blur
+wait:500
+click:Checklist
+wait:600
+focus:#edit:check-new
+type:Short item
+key:#edit:check-new=Return
+wait:600
+type:A very long checklist item that keeps going and going well past the width of the right-hand panel so it must wrap onto several lines to stay readable
+key:#edit:check-new=Return
+wait:600
+type:https://example.com/a/very/long/address/without/any/spaces/that/also/has/to/break/somewhere/inside/the/panel/width
+key:#edit:check-new=Return
+wait:800
+windowshot:checklist
+key:#edit:check-new=BackSpace
+wait:400
+type:Edited: pack the charger, the adapter for the UK sockets and the spare cable for the laptop
+wait:400
+windowshot:editing
+blur
+click:Mark item as done
+wait:800
+windowshot:done
+wait:2000
+windowshot:later
+resize:1000x900
+wait:1500
+windowshot:narrower
+quit

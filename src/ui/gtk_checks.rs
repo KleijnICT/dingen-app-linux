@@ -14,6 +14,34 @@ fn gtk_checks() {
     gtk::init().expect("GTK on the Broadway display");
     a11y::tests::finds_controls_without_a_name();
     drag_marks_cleared();
+    long_checklist_items_wrap();
+}
+
+/// A long checklist item (or an address without spaces) asks for no more
+/// width than a few characters and grows in height for the width it gets,
+/// so it wraps within the panel instead of running past it.
+fn long_checklist_items_wrap() {
+    let long = "A very long checklist item that keeps going and going well past the width of the panel";
+    let address = "https://example.com/a/very/long/address/without/any/spaces/at/all/to/break/on";
+    let (short, _) = panel::item_field("edit:item:a", "Milk", "Checklist item", None);
+    let height = |text: &str| {
+        let (field, view) = panel::item_field("edit:item:b", text, "Checklist item", None);
+        assert_eq!(panel::item_text(&view), text);
+        let (min_width, _, _, _) = field.measure(gtk::Orientation::Horizontal, -1);
+        assert!(min_width < 60, "asks for {min_width}px");
+        field.measure(gtk::Orientation::Vertical, 300).0
+    };
+    let one_line = short.measure(gtk::Orientation::Vertical, 300).0;
+    assert!(
+        height(long) >= 2 * one_line,
+        "wraps: {} vs {one_line}",
+        height(long)
+    );
+    assert!(height(address) >= 2 * one_line, "breaks the address");
+    // Typed text is mirrored; a pasted line break is one line.
+    let (_, view) = panel::item_field("edit:item:c", "", "New item", None);
+    view.buffer().set_text("two\nlines");
+    assert_eq!(panel::item_text(&view), "two lines");
 }
 
 /// After a drag, however it ended, no row is dimmed and no place is marked.

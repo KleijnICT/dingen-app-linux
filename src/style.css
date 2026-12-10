@@ -583,11 +583,18 @@ button.panel-ok { min-width: 88px; }
   border-radius: 6px;
 }
 .checklist-item { min-height: 30px; border-radius: 6px; }
-.checklist-item.done entry.checklist-input > text {
-  color: @dg_muted;
-  text-decoration: line-through;
+/* A checklist item wraps within the panel (a text view, src/ui/panel.rs). */
+textview.checklist-input,
+textview.checklist-input > text {
+  background: none;
+  color: @dg_fg;
 }
-entry.checklist-input,
+textview.checklist-input { padding: 4px 2px; }
+overlay.checklist-field:focus-within { background: @dg_bg; border-radius: 6px; }
+/* Under the view: gives its size, shows the placeholder (item_field). It
+   wraps 2px narrower than the view, which keeps 1px for the cursor. */
+label.checklist-sizer { padding: 4px 4px 4px 2px; color: transparent; }
+label.checklist-sizer.hint { color: alpha(@dg_muted, 0.75); }
 entry.tag-input {
   background: none;
   border: none;
@@ -597,7 +604,6 @@ entry.tag-input {
   padding: 4px 2px;
   color: @dg_fg;
 }
-entry.checklist-input:focus-within { background: @dg_bg; border-radius: 6px; }
 .checklist-new { margin-top: 2px; }
 button.checklist-remove { opacity: 0; }
 .checklist-item:hover button.checklist-remove,

@@ -1090,7 +1090,9 @@ impl Ui {
             let check = gtk::Button::new();
             check.add_css_class("check");
             check.add_css_class("small");
-            check.set_valign(gtk::Align::Center);
+            // On the first line of a long item.
+            check.set_valign(gtk::Align::Start);
+            check.set_margin_top(7);
             check.set_widget_name(&format!("item-check:{}", item.id));
             a11y::tip(
                 &check,
@@ -1109,56 +1111,50 @@ impl Ui {
                 ui.write(vec![edit::change("checklistItem", &iid, json!({ "done": !now }))])
             });
             row.append(&check);
-            let entry = gtk::Entry::new();
-            entry.set_widget_name(&format!("edit:item:{}", item.id));
-            entry.set_text(&item.title);
-            a11y::placeholder(&entry, Some(tr("Checklist item")));
-            entry.set_has_frame(false);
-            entry.add_css_class("checklist-input");
-            entry.set_hexpand(true);
+            let (field, view) = item_field(
+                &format!("edit:item:{}", item.id),
+                &item.title,
+                tr("Checklist item"),
+                item.done.then(|| palette.get("muted")),
+            );
             let saved = item.title.clone();
             let save = {
                 let (ui, tid, iid, saved) = (self.clone(), tid.clone(), item.id.clone(), saved.clone());
-                move |entry: &gtk::Entry| {
-                    let text = entry.text().to_string();
+                move |view: &gtk::TextView| {
+                    let text = item_text(view);
                     if text != saved {
                         let account = ui.account.borrow().clone();
                         ui.write(edit::rename_item(&account, &tid, &iid, &text));
                     }
                 }
             };
-            let (ui, tid2, iid, is_last, on_enter) = (
-                self.clone(),
-                tid.clone(),
-                item.id.clone(),
-                last.as_deref() == Some(item.id.as_str()),
-                save.clone(),
-            );
-            entry.connect_activate(move |entry| {
-                on_enter(entry);
-                if is_last {
-                    *ui.focus_next.borrow_mut() = Some("edit:check-new".into());
-                    ui.render();
-                } else {
-                    let new = dingen_core::ids::ulid();
-                    let account = ui.account.borrow().clone();
-                    *ui.focus_next.borrow_mut() = Some(format!("edit:item:{new}"));
-                    ui.write(edit::add_item(&account, &tid2, &new, "", Some(&iid)));
-                }
-            });
             let focus = gtk::EventControllerFocus::new();
-            let field = entry.clone();
-            focus.connect_leave(move |_| save(&field));
-            entry.add_controller(focus);
+            let (on_leave, field_view) = (save.clone(), view.clone());
+            focus.connect_leave(move |_| on_leave(&field_view));
+            view.add_controller(focus);
             let keys = gtk::EventControllerKey::new();
             let previous = items
                 .iter()
                 .position(|i| i.id == item.id)
                 .and_then(|at| at.checked_sub(1))
                 .map(|at| items[at].id.clone());
-            let (ui, tid2, iid, field) = (self.clone(), tid.clone(), item.id.clone(), entry.clone());
+            let is_last = last.as_deref() == Some(item.id.as_str());
+            let (ui, tid2, iid, field_view) = (self.clone(), tid.clone(), item.id.clone(), view.clone());
             keys.connect_key_pressed(move |_, key, _, _| {
-                if key == gtk::gdk::Key::BackSpace && field.text().is_empty() {
+                if is_enter(key) {
+                    save(&field_view);
+                    if is_last {
+                        *ui.focus_next.borrow_mut() = Some("edit:check-new".into());
+                        ui.render();
+                    } else {
+                        let new = dingen_core::ids::ulid();
+                        let account = ui.account.borrow().clone();
+                        *ui.focus_next.borrow_mut() = Some(format!("edit:item:{new}"));
+                        ui.write(edit::add_item(&account, &tid2, &new, "", Some(&iid)));
+                    }
+                    return glib::Propagation::Stop;
+                }
+                if key == gtk::gdk::Key::BackSpace && field_view.buffer().char_count() == 0 {
                     let account = ui.account.borrow().clone();
                     *ui.focus_next.borrow_mut() = previous.as_ref().map(|p| format!("edit:item:{p}"));
                     ui.write(edit::remove_item(&account, &tid2, &iid));
@@ -1166,10 +1162,12 @@ impl Ui {
                 }
                 glib::Propagation::Proceed
             });
-            entry.add_controller(keys);
-            row.append(&entry);
+            view.add_controller(keys);
+            row.append(&field);
             let remove = small_x(&palette, tr("Remove item"), &format!("item-remove:{}", item.id));
             remove.add_css_class("checklist-remove");
+            remove.set_valign(gtk::Align::Start);
+            remove.set_margin_top(3);
             let (ui, tid2, iid) = (self.clone(), tid.clone(), item.id.clone());
             remove.connect_clicked(move |_| {
                 let account = ui.account.borrow().clone();
@@ -1188,21 +1186,19 @@ impl Ui {
         }
         let new_row = row_box(8);
         new_row.add_css_class("checklist-new");
-        new_row.append(&icon("plus", palette.get("muted"), 14));
-        let entry = gtk::Entry::new();
-        entry.set_widget_name("edit:check-new");
-        a11y::placeholder(&entry, Some(tr("New item")));
-        entry.set_has_frame(false);
-        entry.add_css_class("checklist-input");
-        entry.set_hexpand(true);
+        let plus = icon("plus", palette.get("muted"), 14);
+        plus.set_valign(gtk::Align::Start);
+        plus.set_margin_top(7);
+        new_row.append(&plus);
+        let (field, view) = item_field("edit:check-new", "", tr("New item"), None);
         let append = {
             let (ui, tid) = (self.clone(), tid.clone());
-            move |entry: &gtk::Entry| {
-                let title = entry.text().trim().to_string();
+            move |view: &gtk::TextView| {
+                let title = item_text(view).trim().to_string();
                 if title.is_empty() {
                     return;
                 }
-                entry.set_text("");
+                view.buffer().set_text("");
                 let account = ui.account.borrow().clone();
                 *ui.focus_next.borrow_mut() = Some("edit:check-new".into());
                 ui.write(edit::add_item(
@@ -1214,30 +1210,33 @@ impl Ui {
                 ));
             }
         };
-        let on_enter = append.clone();
-        entry.connect_activate(move |entry| on_enter(entry));
         let focus = gtk::EventControllerFocus::new();
-        let field = entry.clone();
-        focus.connect_leave(move |_| append(&field));
-        entry.add_controller(focus);
+        let (on_leave, field_view) = (append.clone(), view.clone());
+        focus.connect_leave(move |_| on_leave(&field_view));
+        view.add_controller(focus);
         let keys = gtk::EventControllerKey::new();
-        let (ui, field) = (self.clone(), entry.clone());
+        let (ui, field_view) = (self.clone(), view.clone());
         keys.connect_key_pressed(move |_, key, _, _| {
-            if key == gtk::gdk::Key::BackSpace && field.text().is_empty() {
+            let empty = field_view.buffer().char_count() == 0;
+            if is_enter(key) {
+                append(&field_view);
+                return glib::Propagation::Stop;
+            }
+            if key == gtk::gdk::Key::BackSpace && empty {
                 if let Some(last) = &last {
                     *ui.focus_next.borrow_mut() = Some(format!("edit:item:{last}"));
                     ui.render();
                     return glib::Propagation::Stop;
                 }
             }
-            if key == gtk::gdk::Key::Escape && !field.text().is_empty() {
-                field.set_text("");
+            if key == gtk::gdk::Key::Escape && !empty {
+                field_view.buffer().set_text("");
                 return glib::Propagation::Stop;
             }
             glib::Propagation::Proceed
         });
-        entry.add_controller(keys);
-        new_row.append(&entry);
+        view.add_controller(keys);
+        new_row.append(&field);
         part.append(&new_row);
         part
     }
@@ -1546,6 +1545,93 @@ fn fill_bulk_tags(ui: &Rc<Ui>, root: &gtk::Box, tasks: &Rc<Vec<String>>) {
         list.append(&button);
     }
     root.append(&list);
+}
+
+/// The text of a checklist item: one line that wraps within the panel, long
+/// words and addresses included (as on the web), also while it is edited.
+/// Enter is handled by the caller (it never makes a line break). Returns the
+/// widget to place and the view.
+///
+/// A text view does not measure its height for the width it gets (it
+/// answers with the height of its last layout), so a label with the same
+/// text and wrapping lies under it and gives the size; the view is laid
+/// over it at exactly that size. The label shows the placeholder while the
+/// text is empty and is invisible otherwise.
+///
+/// `done`: the muted colour, struck through (a text tag: the style sheet's
+/// text decoration does not reach a text view's text).
+pub(super) fn item_field(
+    name: &str,
+    text: &str,
+    placeholder: &str,
+    done: Option<&str>,
+) -> (gtk::Widget, gtk::TextView) {
+    let view = gtk::TextView::new();
+    view.set_widget_name(name);
+    view.set_wrap_mode(gtk::WrapMode::WordChar);
+    view.set_accepts_tab(false);
+    view.add_css_class("checklist-input");
+    view.buffer().set_text(text);
+    if let Some(muted) = done {
+        let tag = gtk::TextTag::builder()
+            .foreground(muted)
+            .strikethrough(true)
+            .build();
+        let buffer = view.buffer();
+        buffer.tag_table().add(&tag);
+        let whole = move |buffer: &gtk::TextBuffer| {
+            let (start, end) = buffer.bounds();
+            buffer.apply_tag(&tag, &start, &end);
+        };
+        whole(&buffer);
+        buffer.connect_changed(whole);
+    }
+    a11y::name(&view, placeholder);
+    let sizer = gtk::Label::new(None);
+    sizer.add_css_class("checklist-sizer");
+    sizer.set_wrap(true);
+    sizer.set_wrap_mode(gtk::pango::WrapMode::WordChar);
+    sizer.set_xalign(0.0);
+    sizer.set_yalign(0.0);
+    // Takes the width it is given rather than asking for one line's.
+    sizer.set_max_width_chars(1);
+    sizer.set_hexpand(true);
+    sizer.set_can_target(false);
+    let mirror = {
+        let (sizer, placeholder) = (sizer.clone(), placeholder.to_string());
+        move |text: &str| {
+            if text.is_empty() {
+                sizer.set_text(&placeholder);
+                sizer.add_css_class("hint");
+            } else {
+                sizer.set_text(text);
+                sizer.remove_css_class("hint");
+            }
+        }
+    };
+    mirror(text);
+    view.buffer().connect_changed(move |buffer| {
+        let (start, end) = buffer.bounds();
+        mirror(&buffer.text(&start, &end, false));
+    });
+    let overlay = gtk::Overlay::new();
+    overlay.add_css_class("checklist-field");
+    overlay.set_hexpand(true);
+    overlay.set_child(Some(&sizer));
+    overlay.add_overlay(&view);
+    (overlay.upcast(), view)
+}
+
+/// What a checklist item's view holds, as one line (a pasted line break
+/// becomes a space).
+pub(super) fn item_text(view: &gtk::TextView) -> String {
+    let buffer = view.buffer();
+    let (start, end) = buffer.bounds();
+    buffer.text(&start, &end, false).replace(['\r', '\n'], " ")
+}
+
+fn is_enter(key: gtk::gdk::Key) -> bool {
+    key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter
 }
 
 #[cfg(test)]
