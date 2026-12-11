@@ -79,6 +79,7 @@ for a server on the desktop's loopback (the sink listens on 127.0.0.1:2526).
 | `request.txt` | `mail light requests` | Request an invitation: link, form, confirmation, back |
 | `request-refused.txt` | `mail-refuse light requests` | The mail server refused: its message |
 | `checklist-long.txt` | `plain` | Long checklist items and an address wrap in the panel; editing, a narrower window, a done item |
+| `app-mark.txt` | `plain` | The app icon next to "Dingen" on the sign-in screen (32 px) and in the sidebar's head (20 px), light or dark |
 | `request-off.txt` | `mail light` | No link when the server takes no requests |
 | `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
 
