@@ -1,8 +1,8 @@
 # The AUR package `dingen-bin`
 
 `dingen-bin/PKGBUILD` installs Dingen for Linux from the release archive on
-GitHub (x86_64): the program in `/usr/bin`, the desktop entry, the icon, the
-AppStream file, the licence and the README. It builds nothing. `.SRCINFO` is
+GitHub (x86_64): the program in `/usr/bin`, the desktop entry, the icons (512×512 PNG,
+scalable and symbolic SVG), the AppStream file, the licence and the README. It builds nothing. `.SRCINFO` is
 generated from it.
 
 Until a version is released, the checksum in `PKGBUILD` is a placeholder

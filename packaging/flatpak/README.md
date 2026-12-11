@@ -98,7 +98,8 @@ From the same requirements page and the submission and linter pages
 - A MetaInfo file that passes validation (`data/app.dingen.client.metainfo.xml`
   is valid per `appstreamcli`, checked in CI), with a default screenshot,
   releases, a developer, a content rating and a launchable; a desktop entry
-  and an icon of at least 256×256 (this app has 512×512 PNG).
+  and an icon of at least 256×256 (this app has a 512×512 PNG and a
+  scalable SVG).
 - Submission: fork <https://github.com/flathub/flathub> with all branches,
   branch from `new-pr`, a pull request "Add <app id>" against `new-pr`
   (not `master`), then `bot, build` once review comments are resolved.

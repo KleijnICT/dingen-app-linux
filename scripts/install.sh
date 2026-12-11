@@ -16,6 +16,7 @@ remove_old() {
 if [ "${1:-}" = "--remove" ]; then
   remove_old
   rm -f "$bin/dingen" "$share/applications/$id.desktop" "$share/icons/hicolor/512x512/apps/$id.png" "$share/metainfo/$id.metainfo.xml"
+  rm -f "$share/icons/hicolor/scalable/apps/$id.svg" "$share/icons/hicolor/symbolic/apps/$id-symbolic.svg"
   echo "Dingen is removed. Your data in $share/dingen is kept."
   exit 0
 fi
@@ -24,6 +25,8 @@ cargo build --release
 install -Dm755 target/release/dingen "$bin/dingen"
 install -Dm644 "data/$id.desktop" "$share/applications/$id.desktop"
 install -Dm644 "data/$id.png" "$share/icons/hicolor/512x512/apps/$id.png"
+install -Dm644 "data/$id.svg" "$share/icons/hicolor/scalable/apps/$id.svg"
+install -Dm644 "data/$id-symbolic.svg" "$share/icons/hicolor/symbolic/apps/$id-symbolic.svg"
 install -Dm644 "data/$id.metainfo.xml" "$share/metainfo/$id.metainfo.xml"
 remove_old
 # dingen://task/<id> links open the task in the app.
