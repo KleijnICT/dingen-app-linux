@@ -1,0 +1,15 @@
+// The app icon next to "Dingen": on the sign-in screen (32 px) and in the
+// sidebar's head (20 px), as in the web app (dev/headless.sh … plain light|dark).
+resize:1280x900
+wait:1500
+windowshot:app-mark-signin
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+windowshot:app-mark-signin-form
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+windowshot:app-mark-sidebar
+quit
