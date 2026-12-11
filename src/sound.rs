@@ -1,7 +1,9 @@
 //! The soft sound when the user checks something off (spec/entities.md §11):
 //! the file `complete.wav` of the Dingen repository, played as it is, once
 //! per action, only for the user's own completing in this app on this device
-//! (not from a reminder's notification).
+//! (not from a reminder's notification). Ticking a checklist item plays the
+//! same file higher: at a playback rate of 1.122, two semitones up and so
+//! about 11% shorter, the rate every client uses.
 //!
 //! It is an event sound, not media: it goes through libcanberra with the
 //! role `event`, so the sound server mixes it in and never pauses or lowers
@@ -15,9 +17,18 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// The sound, the same bytes as `assets/sounds/complete.wav` of dingen-app.
 const SOUND: &[u8] = include_bytes!("../data/sounds/complete.wav");
+
+/// A ticked checklist item: the sound two semitones higher, 2^(2/12) ≈ 1.122
+/// (spec/entities.md §11 fixes the number, so every client sounds the same).
+pub const CHECKLIST_RATE: f64 = 1.122;
+
+/// A sound within this long after the last one is skipped, whichever of the
+/// two it is (the web client's `SOUND_GAP_MS`): a burst sounds once.
+pub const GAP: Duration = Duration::from_millis(150);
 
 /// The device's own setting (`prefs.json`); on unless turned off.
 const PREF: &str = "completionSound";
@@ -91,7 +102,15 @@ pub fn sounds(enabled: bool, desktop: Desktop) -> bool {
 /// the sound, when the setting and the desktop allow it.
 pub fn completed() {
     if sounds(enabled(), Desktop::now()) {
-        play();
+        play(Pitch::AsRecorded);
+    }
+}
+
+/// The user ticked a checklist item, open to done: the sound higher, under
+/// the same setting and desktop.
+pub fn item_ticked() {
+    if sounds(enabled(), Desktop::now()) {
+        play(Pitch::Higher);
     }
 }
 
@@ -99,7 +118,7 @@ pub fn completed() {
 /// desktop's quiet still counts).
 pub fn hear_it() {
     if !Desktop::now().quiet() {
-        play();
+        play(Pitch::AsRecorded);
     }
 }
 
@@ -111,13 +130,64 @@ pub fn asked() -> u32 {
     *ASKED.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn play() {
+/// Which of the two sounds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Pitch {
+    AsRecorded,
+    /// At [`CHECKLIST_RATE`].
+    Higher,
+}
+
+/// When the last sound was asked for, for [`GAP`].
+static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Is a sound at `now` far enough from the last one?
+fn after_gap(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|last| now.saturating_duration_since(last) >= GAP)
+}
+
+fn play(pitch: Pitch) {
+    let now = Instant::now();
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        if !after_gap(*last, now) {
+            return;
+        }
+        *last = Some(now);
+    }
     *ASKED.lock().unwrap_or_else(|e| e.into_inner()) += 1;
     if std::env::var_os("DINGEN_DO").is_some() {
-        eprintln!("dev: sound asked ({})", asked());
+        match pitch {
+            Pitch::AsRecorded => eprintln!("dev: sound asked ({})", asked()),
+            Pitch::Higher => eprintln!("dev: sound asked ({}, rate {CHECKLIST_RATE})", asked()),
+        }
     }
     #[cfg(not(test))]
-    canberra::play();
+    canberra::play(pitch);
+}
+
+/// The sound at `rate` times its speed: the same samples, marked with a
+/// sample rate that much higher, so the sound server plays them faster and
+/// higher (what a playback rate is: pitch and length change together). `None`
+/// when the file is not the plain 44-byte-header PCM WAV it should be.
+fn at_rate(wav: &[u8], rate: f64) -> Option<Vec<u8>> {
+    let u16_at = |i: usize| u16::from_le_bytes([wav[i], wav[i + 1]]);
+    let u32_at = |i: usize| u32::from_le_bytes([wav[i], wav[i + 1], wav[i + 2], wav[i + 3]]);
+    let plain = wav.len() >= 44
+        && &wav[0..4] == b"RIFF"
+        && &wav[8..16] == b"WAVEfmt "
+        && u32_at(16) == 16
+        && u16_at(20) == 1
+        && &wav[36..40] == b"data";
+    if !plain {
+        return None;
+    }
+    let block = u32::from(u16_at(32));
+    let sample_rate = (f64::from(u32_at(24)) * rate).round() as u32;
+    let mut out = wav.to_vec();
+    out[24..28].copy_from_slice(&sample_rate.to_le_bytes());
+    out[28..32].copy_from_slice(&(sample_rate * block).to_le_bytes());
+    Some(out)
 }
 
 /// libcanberra, opened at run time: `ca_context_play` with the file and the
@@ -137,6 +207,8 @@ mod canberra {
         context: *mut c_void,
         play: Play,
         file: CString,
+        /// The same sound at [`CHECKLIST_RATE`].
+        higher: Option<CString>,
     }
 
     // The context is only used behind the mutex below; libcanberra contexts
@@ -146,14 +218,19 @@ mod canberra {
     static CANBERRA: OnceLock<Option<Mutex<Canberra>>> = OnceLock::new();
 
     fn open() -> Option<Mutex<Canberra>> {
-        // libcanberra plays a file by name: the sound is written once to the cache.
+        // libcanberra plays a file by name: the sounds are written once to the cache.
         let dir = gtk::glib::user_cache_dir().join("dingen");
         std::fs::create_dir_all(&dir).ok()?;
-        let path = dir.join("complete.wav");
-        if std::fs::read(&path).ok().as_deref() != Some(SOUND) {
-            std::fs::write(&path, SOUND).ok()?;
-        }
-        let file = CString::new(path.to_str()?).ok()?;
+        let cached = |name: &str, bytes: &[u8]| {
+            let path = dir.join(name);
+            if std::fs::read(&path).ok().as_deref() != Some(bytes) {
+                std::fs::write(&path, bytes).ok()?;
+            }
+            CString::new(path.to_str()?).ok()
+        };
+        let file = cached("complete.wav", SOUND)?;
+        let higher =
+            at_rate(SOUND, CHECKLIST_RATE).and_then(|bytes| cached("complete-checklist.wav", &bytes));
         unsafe {
             let library = libloading::Library::new("libcanberra.so.0").ok()?;
             let create: Create = *library.get(b"ca_context_create\0").ok()?;
@@ -167,15 +244,23 @@ mod canberra {
                 context,
                 play,
                 file,
+                higher,
             }))
         }
     }
 
-    pub(super) fn play() {
+    pub(super) fn play(pitch: Pitch) {
         let Some(canberra) = CANBERRA.get_or_init(open) else {
             return;
         };
         let c = canberra.lock().unwrap_or_else(|e| e.into_inner());
+        let (path, id_text, desc_text) = match pitch {
+            Pitch::AsRecorded => (&c.file, "dingen-complete", "A task or project was checked off"),
+            Pitch::Higher => match &c.higher {
+                Some(higher) => (higher, "dingen-checklist-item", "A checklist item was ticked"),
+                None => return,
+            },
+        };
         let key = |s: &str| CString::new(s).unwrap();
         let (name, file, role, event, id, desc, app) = (
             key("media.name"),
@@ -186,12 +271,8 @@ mod canberra {
             key("event.description"),
             key("application.name"),
         );
-        let (name_v, id_v, desc_v, app_v) = (
-            key("Task completed"),
-            key("dingen-complete"),
-            key("A task or project was checked off"),
-            key("Dingen"),
-        );
+        let (name_v, id_v, desc_v, app_v) =
+            (key("Task completed"), key(id_text), key(desc_text), key("Dingen"));
         // Asynchronous: libcanberra plays it in its own thread; an error
         // (no sound server, no output) is simply no sound.
         unsafe {
@@ -199,7 +280,7 @@ mod canberra {
                 c.context,
                 0,
                 file.as_ptr(),
-                c.file.as_ptr(),
+                path.as_ptr(),
                 role.as_ptr(),
                 event.as_ptr(),
                 name.as_ptr(),
@@ -259,5 +340,39 @@ mod tests {
             gnome_event_sounds: Some(true),
         };
         assert!(sounds(true, all_fine));
+    }
+
+    #[test]
+    fn a_ticked_item_plays_the_same_samples_faster() {
+        assert_eq!(CHECKLIST_RATE, 1.122, "spec/entities.md §11");
+        let higher = at_rate(SOUND, CHECKLIST_RATE).expect("a plain PCM WAV");
+        let u32_at = |b: &[u8], i: usize| u32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+        // 44 100 × 1.122 = 49 480.2: played 1.122 times as fast, two
+        // semitones up and about 11% shorter.
+        assert_eq!(u32_at(&higher, 24), 49_480);
+        assert_eq!(u32_at(&higher, 28), 49_480 * 2, "byte rate, mono 16 bit");
+        let length = |b: &[u8]| f64::from(u32_at(b, 40)) / f64::from(u32_at(b, 28));
+        let shorter = 1.0 - length(&higher) / length(SOUND);
+        assert!((shorter - 0.109).abs() < 0.001, "{shorter}");
+        // Nothing else changes: no gain, the same samples.
+        assert_eq!(higher.len(), SOUND.len());
+        assert_eq!(&higher[..24], &SOUND[..24]);
+        assert_eq!(&higher[32..], &SOUND[32..]);
+        assert_eq!(at_rate(&SOUND[..40], CHECKLIST_RATE), None, "not a WAV");
+    }
+
+    #[test]
+    fn a_burst_sounds_once_whichever_sound() {
+        let start = Instant::now();
+        assert!(after_gap(None, start));
+        assert!(!after_gap(Some(start), start));
+        assert!(!after_gap(Some(start), start + Duration::from_millis(149)));
+        assert!(after_gap(Some(start), start + GAP));
+        // The gap is shared: a tick right after a completion is skipped.
+        let before = asked();
+        *LAST.lock().unwrap() = None;
+        play(Pitch::AsRecorded);
+        play(Pitch::Higher);
+        assert_eq!(asked(), before + 1);
     }
 }

@@ -116,6 +116,25 @@ pub fn completes(account: &Account, ops: &[Op]) -> bool {
     })
 }
 
+/// Does this edit of the user tick a checklist item, open to done
+/// (spec/entities.md §11: the higher sound)? Unticking does not.
+pub fn ticks_item(account: &Account, ops: &[Op]) -> bool {
+    let open_item = |id: &str| {
+        account
+            .checklist
+            .iter()
+            .any(|i| i.id == id && !i.deleted && !i.done)
+    };
+    ops.iter().any(|op| match op {
+        Op::Change {
+            entity_type: "checklistItem",
+            id,
+            fields,
+        } => fields.get("done") == Some(&Value::Bool(true)) && open_item(id),
+        _ => false,
+    })
+}
+
 pub fn writes(
     account: &Account,
     today: &str,
@@ -1243,6 +1262,31 @@ mod tests {
         assert!(!completes(
             &account,
             &[Op::Act(Action::ToggleProject { project_id: id(2) })]
+        ));
+    }
+
+    #[test]
+    fn only_ticking_an_open_item_sounds_higher() {
+        // spec/entities.md §11: open to done, by the user.
+        let mut replica = seeded();
+        let account = replica.account().unwrap();
+        let account = apply(&mut replica, &add_item(&account, &id(10), &id(50), "milk", None));
+        let tick = [change("checklistItem", &id(50), json!({ "done": true }))];
+        let untick = [change("checklistItem", &id(50), json!({ "done": false }))];
+        assert!(ticks_item(&account, &tick));
+        assert!(!ticks_item(&account, &untick), "unticking an open item");
+        assert!(!completes(&account, &tick), "not the completing sound");
+        let rename = [change("checklistItem", &id(50), json!({ "title": "eggs" }))];
+        assert!(!ticks_item(&account, &rename));
+        assert!(!ticks_item(&account, &toggle(&id(10))), "completing a task");
+        // Already done: ticking again (a stale button) is no tick.
+        let account = apply(&mut replica, &tick);
+        assert!(!ticks_item(&account, &tick));
+        assert!(!ticks_item(&account, &untick), "unticking");
+        // An unknown or deleted item.
+        assert!(!ticks_item(
+            &account,
+            &[change("checklistItem", &id(51), json!({ "done": true }))]
         ));
     }
 
