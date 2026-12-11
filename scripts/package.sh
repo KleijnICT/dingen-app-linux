@@ -1,7 +1,7 @@
 #!/bin/sh
 # Packs a release build into dist/dingen-<version>-<arch>-linux.tar.gz with
 # its .sha256 (<arch>: this machine's, x86_64 or aarch64; it is built here,
-# never cross-compiled): the program, the desktop entry, the icon, install.sh, the
+# never cross-compiled): the program, the desktop entry, the icons, install.sh, the
 # README, the CHANGELOG and the licence. Run after cargo build --release.
 set -eu
 cd "$(dirname "$0")/.."

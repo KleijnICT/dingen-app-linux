@@ -35,6 +35,10 @@ last number counts this app's own fixes.
 
 - A failed write to the replica says so on stderr in a fixed line, without
   the error's details.
+- A new app icon, "the inbox": a checked-off note dropping into a tray. It
+  comes as a 512×512 PNG, a scalable SVG and a symbolic SVG for panels; the
+  install scripts, the release archives and the AUR package install all
+  three, and `install.sh --remove` removes them.
 
 ## 1.0.0-rc.1
 
