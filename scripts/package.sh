@@ -17,7 +17,7 @@ rm -rf "dist/$name" "dist/$name.tar.gz" "dist/$name.tar.gz.sha256"
 mkdir -p "dist/$name"
 install -m755 target/release/dingen "dist/$name/dingen"
 strip "dist/$name/dingen" 2>/dev/null || true
-install -m644 "data/$id.desktop" "data/$id.png" "data/$id.metainfo.xml" README.md CHANGELOG.md LICENSE "dist/$name/"
+install -m644 "data/$id.desktop" "data/$id.png" "data/$id.svg" "data/$id-symbolic.svg" "data/$id.metainfo.xml" README.md CHANGELOG.md LICENSE "dist/$name/"
 # install.sh knows the processor it is for.
 sed "s/^built_for=.*/built_for=$arch/" scripts/install-release.sh > "dist/$name/install.sh"
 chmod 755 "dist/$name/install.sh"

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">Dingen</title>
+  <rect id="tile" width="128" height="128" rx="28" fill="#243c35"/>
+  <g transform="rotate(-8 64 58)">
+    <rect x="36" y="24" width="56" height="65" rx="6" fill="#fffef9"/>
+    <path d="M47 54c5 1 9 4 14 9 6-9 13-17 23-25-7 11-14 22-20 33-1 2-4 3-6 0-3-5-7-11-11-17Z" fill="#243c35"/>
+  </g>
+  <path d="M22 76h22c4 0 6 1 8 4l3 4c1 2 3 3 6 3h7c3 0 5-1 6-3l3-4c2-3 4-4 8-4h21l-4 16c-1 6-5 10-12 10H38c-7 0-11-4-12-10Z" fill="#bbd1b9" stroke="#243c35" stroke-width="4" stroke-linejoin="round"/>
+</svg>
