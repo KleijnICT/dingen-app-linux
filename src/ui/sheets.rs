@@ -516,9 +516,14 @@ impl Ui {
     pub(super) fn write(&self, ops: Vec<Op>) {
         // Every edit of the user in the app comes through here (sync never
         // does): a completing one sounds, once (spec/entities.md §11).
-        if edit::completes(&self.account.borrow(), &ops) {
+        // Ticking a checklist item sounds higher; one sound per edit.
+        let account = self.account.borrow();
+        if edit::completes(&account, &ops) {
             crate::sound::completed();
+        } else if edit::ticks_item(&account, &ops) {
+            crate::sound::item_ticked();
         }
+        drop(account);
         self.write_without_sound(ops);
     }
 
