@@ -20,6 +20,9 @@ last number counts this app's own fixes.
   apps do. Only when you tick it yourself, open to done, and only when the
   sound is on; unticking, and an item ticked elsewhere, stay silent. Two
   sounds within 150 ms play once, whichever they are.
+- The app icon stands next to the name "Dingen" at the top of the sidebar
+  (20 px) and on the sign-in screen (32 px), as in the web app. The app's
+  colours stay as they are.
 
 ### Fixed
 

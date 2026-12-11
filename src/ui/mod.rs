@@ -7,7 +7,7 @@
 
 use crate::edit::Place;
 use crate::i18n::{hour_unit, tr};
-use crate::icons::{area_icon, icon};
+use crate::icons::{app_mark, area_icon, icon};
 use crate::prefs;
 use crate::session::Session;
 use crate::theme::{Palette, Theme};
@@ -93,7 +93,7 @@ struct Ui {
     notice_row: gtk::Box,
     notice_text: gtk::Label,
     sidebar_box: gtk::Box,
-    sidebar_brand: gtk::Label,
+    sidebar_brand: gtk::Box,
     sidebar_search: gtk::Button,
     sidebar_fold: gtk::Button,
     sidebar_grip: gtk::Box,
@@ -672,7 +672,11 @@ pub fn build(app: &adw::Application, show: bool) {
     // The sidebar.
     let sidebar_head = pane_head();
     sidebar_head.add_css_class("sidebar-head");
-    let brand = label("Dingen", &["pane-title"]);
+    // The app icon next to the name, as on the web (20 px).
+    let brand = row_box(8);
+    brand.add_css_class("brand");
+    brand.append(&app_mark(20));
+    brand.append(&label("Dingen", &["pane-title"]));
     brand.set_hexpand(true);
     sidebar_head.append(&brand);
     let sidebar_search = icon_button("search", tr("Search"), &palette);

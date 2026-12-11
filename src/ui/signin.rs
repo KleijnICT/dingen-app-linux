@@ -495,7 +495,12 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
         form.set_width_request(320);
         form.set_halign(gtk::Align::Center);
         form.set_valign(gtk::Align::Center);
-        form.append(&label("Dingen", &["signin-title"]));
+        // The app icon next to the name, as on the web (32 px).
+        let title = row_box(12);
+        title.add_css_class("signin-brand");
+        title.append(&crate::icons::app_mark(32));
+        title.append(&label("Dingen", &["signin-title"]));
+        form.append(&title);
         form
     };
     let intro_label = |text: &str| {
