@@ -15,6 +15,11 @@ last number counts this app's own fixes.
   MacBook with Asahi Linux), built on GitHub's arm64 runner, next to the
   x86_64 one: `dingen-<version>-aarch64-linux.tar.gz`. `install.sh` refuses
   an archive for another processor.
+- Ticking a checklist item plays the completion sound, two semitones higher
+  (playback rate 1.122, so also about 11% shorter), as the web and Android
+  apps do. Only when you tick it yourself, open to done, and only when the
+  sound is on; unticking, and an item ticked elsewhere, stay silent. Two
+  sounds within 150 ms play once, whichever they are.
 
 ### Fixed
 
