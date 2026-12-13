@@ -118,6 +118,14 @@
   </screenshots>
 
   <releases>
+    <release version="1.0.0~rc.2" date="2026-12-13" type="development">
+      <description>
+        <p>A new app icon, the inbox, also next to the name in the sidebar and on the sign-in screen.</p>
+        <p>Ticking a checklist item plays the completion sound, a little higher; long checklist items wrap within the panel.</p>
+        <p>Moving an open instance of a repeating task moves its series and keeps its evening.</p>
+        <p>An archive for aarch64 (64-bit ARM, such as Asahi Linux on Apple Silicon).</p>
+      </description>
+    </release>
     <release version="1.0.0~rc.1" date="2026-12-04" type="development">
       <description>
         <p>Quick entry: a small drawer at the top of the screen from a shortcut or dingen capture, on every workspace.</p>
