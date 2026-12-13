@@ -15,6 +15,7 @@ fn gtk_checks() {
     a11y::tests::finds_controls_without_a_name();
     drag_marks_cleared();
     long_checklist_items_wrap();
+    selection_bar_folds_in_order();
 }
 
 /// A long checklist item (or an address without spaces) asks for no more
@@ -73,4 +74,50 @@ fn drag_marks_cleared() {
     // Their own classes stay.
     assert!(dragged.has_css_class("task-row") && deep.has_css_class("nav-item"));
     window.destroy();
+}
+
+/// The selection bar (spec/entities.md §11): with room, every button in its
+/// order and Complete at least 16 px after the rest; short of room, Assign
+/// goes into ⋮ first, and When and Complete always stay.
+fn selection_bar_folds_in_order() {
+    use selection_bar::{SelectionBar, Slot, GAP};
+    let button = |name: &str| {
+        let b = gtk::Button::new();
+        b.set_size_request(32, 32);
+        b.set_widget_name(name);
+        b.upcast::<gtk::Widget>()
+    };
+    let slots = [Slot::When, Slot::Move, Slot::Tags, Slot::Assign, Slot::Delete];
+    let buttons: Vec<(Slot, gtk::Widget)> = slots.iter().map(|s| (*s, button(&format!("{s:?}")))).collect();
+    let widgets: Vec<gtk::Widget> = buttons.iter().map(|(_, w)| w.clone()).collect();
+    let (more, complete) = (button("more"), button("complete"));
+    let bar = SelectionBar::new(buttons, &more, &complete);
+    let (_, natural, _, _) = bar.measure(gtk::Orientation::Horizontal, -1);
+    bar.size_allocate(&gtk::Allocation::new(0, 0, natural, 32), -1);
+    assert_eq!(bar.hidden(), vec![], "everything fits at its natural width");
+    let x = |w: &gtk::Widget| {
+        w.compute_point(&bar, &gtk::graphene::Point::new(0.0, 0.0))
+            .unwrap()
+            .x() as i32
+    };
+    let xs: Vec<i32> = widgets.iter().map(x).collect();
+    assert!(xs.windows(2).all(|p| p[0] < p[1]), "in order: {xs:?}");
+    assert!(x(&complete) - (xs[4] + 32) >= GAP, "the gap before Complete");
+    assert!(!more.is_child_visible(), "no ⋮ while everything fits");
+    bar.size_allocate(&gtk::Allocation::new(0, 0, natural - 1, 32), -1);
+    assert_eq!(
+        bar.hidden(),
+        vec![Slot::Tags, Slot::Assign],
+        "Assign, then Tags, in the bar's order"
+    );
+    assert!(more.is_child_visible() && complete.is_child_visible() && widgets[0].is_child_visible());
+    bar.size_allocate(&gtk::Allocation::new(0, 0, 10, 32), -1);
+    assert_eq!(
+        bar.hidden(),
+        vec![Slot::Move, Slot::Tags, Slot::Assign, Slot::Delete]
+    );
+    assert!(
+        widgets[0].is_child_visible() && complete.is_child_visible(),
+        "When and Complete stay"
+    );
 }

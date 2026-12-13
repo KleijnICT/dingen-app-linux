@@ -3,6 +3,8 @@
 
 use crate::edit::{self, Op};
 use crate::session::Session;
+use crate::undo::Undoable;
+use dingen_core::actions::Write;
 use dingen_core::api::{Api, ApiError, Login, User};
 use dingen_core::model::Account;
 use dingen_core::replica::{Replica, ReplicaError};
@@ -60,9 +62,12 @@ pub enum Command {
     Network(bool),
     /// Local edits: each operation is written against the account as the
     /// ones before it left it. `today` is the user's local date.
+    /// With `undo`, an action on a selection: the worker answers with
+    /// `Event::Undo`, what Undo writes (spec/entities.md §11).
     Write {
         ops: Vec<Op>,
         today: String,
+        undo: Option<Undoable>,
     },
     SignOut,
     /// A call to an endpoint besides sync (api.md), answered with `Event::Rest`.
@@ -122,6 +127,9 @@ pub enum Event {
     /// The account as the replica has it, after this many `Write`s (so the
     /// window knows which of its own edits are in it).
     Account(Box<Account>, u64),
+    /// An action on a selection was written: its notice, and the writes that
+    /// put everything back.
+    Undo(Undoable, Vec<Write>),
     /// When each task's `when` was set (wall time, milliseconds), for "New in Today".
     WhenSet(std::collections::HashMap<String, u64>),
     Status(Status),
@@ -456,13 +464,22 @@ impl Worker {
 
     /// Writes local edits to the replica, shows them at once and syncs a
     /// moment later.
-    fn write(&mut self, ops: Vec<Op>, today: String) {
+    fn write(&mut self, ops: Vec<Op>, today: String, undo: Option<Undoable>) {
         self.written += 1;
         let Some(replica) = self.replica.as_mut() else {
             return;
         };
         let now = dates::instant_from_ms(hlc::wall_now());
-        if let Err(error) = edit::write_all(replica, &ops, &today, &now, &mut ids::ulid) {
+        // For Undo: the account just before the action.
+        let before = undo.and_then(|_| replica.account().ok());
+        let written = edit::write_all(replica, &ops, &today, &now, &mut ids::ulid);
+        if let (Some(notice), Some(before), Ok(writes)) = (undo, before, &written) {
+            let back = crate::undo::undo_writes(&before, writes);
+            if !back.is_empty() {
+                self.send(Event::Undo(notice, back));
+            }
+        }
+        if let Err(error) = written {
             // A fixed message: the error may hold what was written (a title).
             eprintln!("dingen: writing to the replica failed");
             #[cfg(debug_assertions)]
@@ -556,7 +573,7 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                     worker.sync();
                 }
                 Command::Network(online) => worker.network(online),
-                Command::Write { ops, today } => worker.write(ops, today),
+                Command::Write { ops, today, undo } => worker.write(ops, today, undo),
                 Command::SignOut => worker.sign_out(),
                 Command::Rest { id, call } => worker.rest(id, call),
             }

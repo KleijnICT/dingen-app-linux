@@ -270,6 +270,14 @@ const NL: &[(&str, &str)] = &[
     ("years", "jaar"),
     ("{done} of {total}", "{done} van {total}"),
     ("{n} selected", "{n} geselecteerd"),
+    // Undo after an action on a selection (spec/entities.md §11).
+    ("{n} tasks completed", "{n} taken afgevinkt"),
+    ("{n} tasks deleted", "{n} taken verwijderd"),
+    ("{n} tasks moved", "{n} taken verplaatst"),
+    ("{n} tasks rescheduled", "{n} taken verzet"),
+    ("Undo", "Ongedaan maken"),
+    ("More", "Meer"),
+    ("Complete", "Afvinken"),
     ("A goal with an end, made of tasks.", "Een doel met een einde, opgebouwd uit taken."),
     ("A part of life with no end, like work or home.", "Een deel van je leven zonder einde, zoals werk of thuis."),
     ("Collapse", "Inklappen"),
@@ -639,6 +647,12 @@ pub fn tr(english: &'static str) -> &'static str {
     } else {
         english
     }
+}
+
+/// The Dutch of an English text, whatever the language now: for tests.
+#[cfg(test)]
+pub fn dutch_of(english: &str) -> Option<&'static str> {
+    NL.iter().find(|(en, _)| *en == english).map(|(_, nl)| *nl)
 }
 
 /// The letter for hours in a duration: `1h30` or `1u30`.

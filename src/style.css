@@ -811,3 +811,24 @@ entry.quick-entry-title {
   color: @dg_muted;
   min-height: 18px;
 }
+
+/* --- Undo after an action on a selection (spec/entities.md §11) --- */
+.undo-notice {
+  background: @dg_surface;
+  color: @dg_fg;
+  border: 1px solid @dg_line;
+  border-radius: 10px;
+  padding: 4px 4px 4px 14px;
+  box-shadow: 0 6px 20px alpha(black, 0.22);
+}
+.undo-text { font-size: 13px; }
+.undo-dot { color: @dg_muted; }
+button.undo-button {
+  background: none;
+  color: @dg_accent;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 4px 6px;
+  min-height: 0;
+}
+button.undo-button:hover { background: alpha(@dg_accent, 0.12); }
