@@ -13,7 +13,7 @@ use gtk::subclass::prelude::*;
 
 /// A button of the bar that can go into ⋮ (When can not, Complete neither).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Slot {
+pub enum Slot {
     When,
     Move,
     Tags,
@@ -26,13 +26,13 @@ const FOLD_ORDER: [Slot; 4] = [Slot::Assign, Slot::Tags, Slot::Move, Slot::Delet
 /// Between two buttons.
 const SPACING: i32 = 2;
 /// Before Complete: at least 16 px.
-pub(super) const GAP: i32 = 16;
+pub const GAP: i32 = 16;
 
 /// Which buttons go into ⋮ with `room` pixels: none when everything fits,
 /// else one by one in [`FOLD_ORDER`] until the rest, ⋮ and Complete fit (or
 /// none of them is left to fold). `buttons` are the bar's buttons with their
 /// natural widths, in the bar's order.
-pub(super) fn folded(buttons: &[(Slot, i32)], more: i32, complete: i32, room: i32) -> Vec<Slot> {
+pub fn folded(buttons: &[(Slot, i32)], more: i32, complete: i32, room: i32) -> Vec<Slot> {
     let row = |shown: &[&(Slot, i32)], more: Option<i32>| -> i32 {
         let widths: Vec<i32> = shown.iter().map(|(_, w)| *w).chain(more).collect();
         widths.iter().sum::<i32>() + SPACING * (widths.len() as i32 - 1).max(0) + GAP + complete
@@ -128,7 +128,7 @@ mod imp {
             let complete_width = complete.as_ref().map(|w| natural(w).1).unwrap_or(0);
             let hidden = folded(&widths, more_width, complete_width, width);
             let mut x = 0;
-            let mut place = |widget: &gtk::Widget, w: i32, x: &mut i32| {
+            let place = |widget: &gtk::Widget, w: i32, x: &mut i32| {
                 widget.set_child_visible(true);
                 widget.size_allocate(&gtk::Allocation::new(*x, 0, w, height), -1);
                 *x += w + SPACING;
@@ -159,7 +159,7 @@ mod imp {
 }
 
 glib::wrapper! {
-    pub(super) struct SelectionBar(ObjectSubclass<imp::SelectionBar>)
+    pub struct SelectionBar(ObjectSubclass<imp::SelectionBar>)
         @extends gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
@@ -167,7 +167,7 @@ glib::wrapper! {
 impl SelectionBar {
     /// The bar with its buttons in the spec's order: `buttons` (When, Move,
     /// Tags, Assign when there is one, Delete), ⋮ and Complete.
-    pub(super) fn new(
+    pub fn new(
         buttons: Vec<(Slot, gtk::Widget)>,
         more: &impl IsA<gtk::Widget>,
         complete: &impl IsA<gtk::Widget>,
@@ -187,7 +187,7 @@ impl SelectionBar {
     }
 
     /// The buttons in ⋮ now, in the bar's order.
-    pub(super) fn hidden(&self) -> Vec<Slot> {
+    pub fn hidden(&self) -> Vec<Slot> {
         let hidden = self.imp().hidden.borrow();
         self.imp()
             .buttons

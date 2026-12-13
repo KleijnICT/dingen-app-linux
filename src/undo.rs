@@ -202,7 +202,10 @@ mod tests {
     }
 
     /// The live tasks with the fields Undo must put back.
-    fn tasks(account: &Account) -> Vec<(String, String, Option<String>, String, Option<String>)> {
+    /// Id, status, project, order and completion of a task.
+    type Row = (String, String, Option<String>, String, Option<String>);
+
+    fn tasks(account: &Account) -> Vec<Row> {
         let mut all: Vec<_> = account
             .tasks
             .iter()

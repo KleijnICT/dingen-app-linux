@@ -7,6 +7,7 @@
 //! worker (`crate::undo::undo_writes`).
 
 use super::*;
+use crate::edit::Op;
 use crate::undo::{Clock, Undoable};
 use dingen_core::actions::Write;
 use std::time::Duration;
@@ -123,11 +124,6 @@ impl Ui {
             glib::ControlFlow::Continue
         });
         *n.timer.borrow_mut() = Some(timer);
-    }
-
-    /// Is a notice with Undo showing?
-    pub(super) fn undo_showing(&self) -> bool {
-        self.undo_notice.bar.is_visible() && !self.undo_notice.writes.borrow().is_empty()
     }
 
     /// Undo: everything back as it was before the latest action on a
