@@ -6,6 +6,19 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+## 1.0.0-rc.2 - 2026-12-13
+
+The second release candidate for 1.0.0: a new app icon, a sound for checklist
+items, a series that moves along with its open instance, and an archive for
+aarch64. A pre-release for x86_64 and aarch64 Linux, with the rules of Dingen
+1.0.0-rc.2 (the core `core-v1.0.0-rc.2`, conformance set 7).
+
+**Upgrading**
+
+- The sync protocol is unchanged (4): this version works with every server
+  from 1.0.0-beta.1. Nothing to do; the install scripts and the AUR package
+  put the new icons in place.
+
 ### Added
 
 - `dingen add --stdin` reads the new task's title from stdin (one line, at
@@ -42,6 +55,9 @@ last number counts this app's own fixes.
   comes as a 512×512 PNG, a scalable SVG and a symbolic SVG for panels; the
   install scripts, the release archives and the AUR package install all
   three, and `install.sh --remove` removes them.
+- Every build of develop is kept for 14 days as a CI artifact
+  (`dingen-develop`, `dingen-develop-aarch64`), to try before a release
+  (README, "Trying develop").
 
 ## 1.0.0-rc.1
 

@@ -17,7 +17,7 @@ Install it from the [releases page](#installing) (x86_64 and aarch64), on Arch a
 Omarchy [as a pacman package](#arch-and-omarchy-a-pacman-package), or
 [build it](#building).
 
-Status: version 1.0.0-rc.1, a release candidate (`CHANGELOG.md`). It does everything of the
+Status: version 1.0.0-rc.2, a release candidate (`CHANGELOG.md`). It does everything of the
 web app 1.0.0-beta.4 that applies to a desktop client (`PARITY.md`, Linux column):
 signing in (with two-step verification, registration, invitations, demo
 accounts), offline work with a local replica, every list and view, writing
@@ -75,7 +75,7 @@ Debian and Ubuntu: `sudo apt install libgtk-4-1 libadwaita-1-0
 libsecret-tools`).
 
 ```sh
-v=1.0.0-rc.1 arch=$(uname -m)
+v=1.0.0-rc.2 arch=$(uname -m)
 gh release download v$v -R KleijnICT/dingen-app-linux -p "dingen-$v-$arch-linux.tar.gz*"   # or download both files from the page
 sha256sum -c dingen-$v-$arch-linux.tar.gz.sha256
 tar xzf dingen-$v-$arch-linux.tar.gz
@@ -164,7 +164,7 @@ In short:
 - Pre-releases are `<version>-rc.N` (or `-beta.N`), per product.
 - The conformance set and the sync protocol have their own numbers.
 
-Until 1.0.0 the version follows the Dingen app (rc.1 is released together).
+Until 1.0.0 the version follows the Dingen app (rc.2 is released together).
 The core is pinned to a tag of dingen-app-tui. From 1.0.0 its tags follow the
 feature set (decided 2 Dec 2026): `core-v<major>.<minor>.<bugfix>`, the minor
 the same as Dingen's, the last number the core's own fixes (`core-v1.0.0`,
