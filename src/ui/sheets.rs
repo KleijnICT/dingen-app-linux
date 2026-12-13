@@ -416,7 +416,7 @@ impl Ui {
                 }
                 let (ui, tasks, popover) = (self.clone(), tasks.clone(), popover.clone());
                 button.connect_clicked(move |_| {
-                    ui.write(edit::move_tasks(&tasks, &target));
+                    ui.write_selection(edit::move_tasks(&tasks, &target), Undone::Moved, tasks.len());
                     popover.popdown();
                 });
                 list.append(&button);
@@ -514,6 +514,16 @@ impl Ui {
     /// Writes operations to the replica; the window is redrawn when the
     /// worker has them.
     pub(super) fn write(&self, ops: Vec<Op>) {
+        self.write_with(ops, None);
+    }
+
+    /// An action on the selection (complete, delete, move, When): with two
+    /// or more tasks it shows the notice with Undo (spec/entities.md §11).
+    pub(super) fn write_selection(&self, ops: Vec<Op>, kind: Undone, count: usize) {
+        self.write_with(ops, Undoable::of(kind, count));
+    }
+
+    fn write_with(&self, ops: Vec<Op>, undo: Option<Undoable>) {
         // Every edit of the user in the app comes through here (sync never
         // does): a completing one sounds, once (spec/entities.md §11).
         // Ticking a checklist item sounds higher; one sound per edit.
@@ -524,13 +534,17 @@ impl Ui {
             crate::sound::item_ticked();
         }
         drop(account);
-        self.write_without_sound(ops);
+        self.send_write(ops, undo);
     }
 
     /// An edit that does not sound: Mark as done in a reminder's
     /// notification (decided 2 Dec 2026: the sound is for the app's own
     /// controls, not for a notification outside it).
     pub(super) fn write_without_sound(&self, ops: Vec<Op>) {
+        self.send_write(ops, None);
+    }
+
+    fn send_write(&self, ops: Vec<Op>, undo: Option<Undoable>) {
         // Something new shows at once, before the worker sends it back.
         for op in &ops {
             if let Op::Create {
@@ -557,7 +571,11 @@ impl Ui {
                 self.account.borrow_mut().change(&entity_type, &id, &fields);
                 self.unconfirmed.borrow_mut().push((seq, entity_type, id, fields));
             }
-            self.send(Command::Write { ops, today: today() });
+            self.send(Command::Write {
+                ops,
+                today: today(),
+                undo,
+            });
         }
     }
 }

@@ -136,6 +136,19 @@ pub(super) fn connect(ui: &Rc<Ui>) {
             return glib::Propagation::Proceed;
         }
         let focus = gtk::prelude::GtkWindowExt::focus(&ui.window);
+        // Ctrl+Z is Undo while its notice shows, outside a text field
+        // (spec/entities.md §11); Escape in the notice dismisses it.
+        let ctrl_only = state.contains(gdk::ModifierType::CONTROL_MASK)
+            && !state.intersects(
+                gdk::ModifierType::SHIFT_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK,
+            );
+        if ctrl_only && key.to_lower() == gdk::Key::z && !typing(focus.clone()) && ui.undo_last() {
+            return glib::Propagation::Stop;
+        }
+        if key == gdk::Key::Escape && inside(focus.clone(), "undo-notice") {
+            ui.dismiss_undo();
+            return glib::Propagation::Stop;
+        }
         let modified = state.intersects(
             gdk::ModifierType::CONTROL_MASK | gdk::ModifierType::ALT_MASK | gdk::ModifierType::SUPER_MASK,
         );

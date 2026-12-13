@@ -36,6 +36,15 @@ aarch64. A pre-release for x86_64 and aarch64 Linux, with the rules of Dingen
 - The app icon stands next to the name "Dingen" at the top of the sidebar
   (20 px) and on the sign-in screen (32 px), as in the web app. The app's
   colours stay as they are.
+- **Undo after an action on a selection.** Completing, deleting, moving or
+  rescheduling two or more selected tasks shows "9 tasks completed · Undo"
+  at the bottom of the list for 8 seconds (paused while the pointer or the
+  focus is on it, or the window is in the background; Ctrl+Z does the same
+  outside a text field). Undo puts back every field the action wrote, also
+  on a repeating task's template and on renumbered neighbours, deletes the
+  next instance a completion made, and brings deleted tasks back. Only the
+  latest action can be undone.
+- **Complete** for a selection, last in the selection bar.
 
 ### Fixed
 
@@ -49,6 +58,9 @@ aarch64. A pre-release for x86_64 and aarch64 Linux, with the rules of Dingen
 
 ### Changed
 
+- The selection bar has one order on every platform: When, Move, Tags,
+  Assign, Delete, then after a gap Complete. In a narrow window Assign, Tags,
+  Move and Delete go into a More menu, in that order, until the rest fits.
 - A failed write to the replica says so on stderr in a fixed line, without
   the error's details.
 - A new app icon, "the inbox": a checked-off note dropping into a tray. It

@@ -20,6 +20,7 @@ mod sound;
 mod sync_timing;
 mod theme;
 mod ui;
+mod undo;
 mod worker;
 
 use gtk::prelude::*;

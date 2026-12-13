@@ -85,20 +85,22 @@ pub fn change_task(id: &str, fields: Value) -> Op {
 /// Writes operations to the replica one after the other, each on the account
 /// as the ones before it left it: deleting every open instance of a repeating
 /// task in one go sees the earlier ones closed, so the last one makes the
-/// next instance (spec/entities.md §9).
+/// next instance (spec/entities.md §9). Gives every write it made, in order.
 pub fn write_all(
     replica: &mut dingen_core::replica::Replica,
     ops: &[Op],
     today: &str,
     now: &str,
     new_id: &mut dyn FnMut() -> String,
-) -> Result<(), String> {
+) -> Result<Vec<Write>, String> {
+    let mut all = vec![];
     for op in ops {
         let account = replica.account().map_err(|e| format!("{e:?}"))?;
         let writes = writes(&account, today, now, op, new_id);
         replica.write(&writes).map_err(|e| format!("{e:?}"))?;
+        all.extend(writes);
     }
-    Ok(())
+    Ok(all)
 }
 
 /// Does this edit complete a task or a project (one that is open now)? Then

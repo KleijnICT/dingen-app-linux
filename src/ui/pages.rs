@@ -2,6 +2,7 @@
 //! buttons in the content head.
 
 use super::rows::Spot;
+use super::selection_bar::{SelectionBar, Slot};
 use super::sheets::{chip_row, title_or, MenuItem};
 use super::*;
 use crate::edit::{self, Group, Op, OrderField};
@@ -884,7 +885,12 @@ impl Ui {
                 let ids = std::mem::take(&mut *ui.selection.borrow_mut());
                 ui.close_panel();
                 let task_ids = ui.in_screen_order(&ids);
-                ui.write(vec![Op::Act(Action::DeleteTasks { task_ids })]);
+                let count = task_ids.len();
+                ui.write_selection(
+                    vec![Op::Act(Action::DeleteTasks { task_ids })],
+                    Undone::Deleted,
+                    count,
+                );
             });
             self.toolbar.append(&delete);
             return;
@@ -961,14 +967,16 @@ impl Ui {
                                 };
                                 edit::change_task(&task.id, edit::when_fields(when, part))
                             })
-                            .collect();
-                        ui2.write(ops);
+                            .collect::<Vec<_>>();
+                        let count = ops.len();
+                        ui2.write_selection(ops, Undone::Rescheduled, count);
                     },
                 )
             },
         );
         when.set_sensitive(enabled);
-        self.toolbar.append(&when);
+        // The bar's buttons, in the spec's order (spec/entities.md §11).
+        let mut buttons: Vec<(Slot, gtk::Widget)> = vec![(Slot::When, when.upcast())];
         let (ui, chosen) = (self.clone(), targets.clone());
         let move_to = self.sheet_button(
             &icon("folder-input", &muted, 16),
@@ -978,7 +986,7 @@ impl Ui {
             move |popover| ui.move_list(popover, chosen.clone(), false),
         );
         move_to.set_sensitive(enabled);
-        self.toolbar.append(&move_to);
+        buttons.push((Slot::Move, move_to.upcast()));
         let (ui, chosen) = (self.clone(), targets.clone());
         let tags = self.sheet_button(
             &icon("tag", &muted, 16),
@@ -988,7 +996,7 @@ impl Ui {
             move |_| ui.bulk_tags(chosen.clone()),
         );
         tags.set_sensitive(enabled);
-        self.toolbar.append(&tags);
+        buttons.push((Slot::Tags, tags.upcast()));
         // Assign shows once there is an agent to assign to; one task at a time.
         if !self.agents.borrow().is_empty() {
             let (ui, chosen) = (self.clone(), targets.clone());
@@ -1000,18 +1008,95 @@ impl Ui {
                 move |popover| ui.assign_list(popover, chosen.first().cloned().unwrap_or_default()),
             );
             assign.set_sensitive(targets.len() == 1);
-            self.toolbar.append(&assign);
+            buttons.push((Slot::Assign, assign.upcast()));
         }
-        if many {
-            let delete = icon_button("trash", tr("Delete"), &palette);
-            delete.set_widget_name("toolbar:delete");
-            let ui = self.clone();
-            delete.connect_clicked(move |_| {
-                ui.asking_delete.set(true);
-                ui.refresh_selection();
-            });
-            self.toolbar.append(&delete);
+        if !many {
+            for (_, button) in buttons {
+                self.toolbar.append(&button);
+            }
+            return;
         }
+        let delete = icon_button("trash", tr("Delete"), &palette);
+        delete.set_widget_name("toolbar:delete");
+        let ui = self.clone();
+        delete.connect_clicked(move |_| ui.ask_delete_selection());
+        buttons.push((Slot::Delete, delete.upcast()));
+        // ⋮: the buttons there is no room for, in the bar's order.
+        let bar_cell: Rc<RefCell<Option<SelectionBar>>> = Rc::new(RefCell::new(None));
+        let (ui, chosen, cell) = (self.clone(), targets.clone(), bar_cell.clone());
+        let more = self.sheet_button(
+            &icon("ellipsis", &muted, 16),
+            Some(tr("More")),
+            &["icon-button"],
+            "toolbar:more",
+            move |popover| {
+                let hidden = cell
+                    .borrow()
+                    .as_ref()
+                    .map(SelectionBar::hidden)
+                    .unwrap_or_default();
+                let items: Vec<MenuItem> = hidden
+                    .into_iter()
+                    .filter_map(|slot| ui.bar_menu_item(slot, &chosen))
+                    .collect();
+                ui.menu_content(popover, &Rc::new(items))
+            },
+        );
+        // Complete comes last, after the gap: never next to When.
+        let complete = icon_button("circle-check", tr("Complete"), &palette);
+        complete.set_widget_name("toolbar:complete");
+        complete.set_sensitive(enabled);
+        let (ui, chosen) = (self.clone(), targets.clone());
+        complete.connect_clicked(move |_| ui.complete_selection(&chosen));
+        let bar = SelectionBar::new(buttons, &more, &complete);
+        *bar_cell.borrow_mut() = Some(bar.clone());
+        self.toolbar.append(&bar);
+    }
+
+    /// Delete on the selection asks first, in the toolbar.
+    fn ask_delete_selection(self: &Rc<Self>) {
+        self.asking_delete.set(true);
+        self.refresh_selection();
+    }
+
+    /// A button of the selection bar as an item of ⋮.
+    fn bar_menu_item(self: &Rc<Self>, slot: Slot, chosen: &[String]) -> Option<MenuItem> {
+        let (ui, tasks) = (self.clone(), chosen.to_vec());
+        let can = !tasks.is_empty();
+        match slot {
+            Slot::When => None,
+            Slot::Move => can.then(|| {
+                MenuItem::panel("Move", "folder-input", move |popover| {
+                    ui.move_list(popover, tasks.clone(), false)
+                })
+            }),
+            Slot::Tags => can.then(|| MenuItem::panel("Tags", "tag", move |_| ui.bulk_tags(tasks.clone()))),
+            Slot::Assign => (tasks.len() == 1).then(|| {
+                MenuItem::panel("Assign", "user-round", move |popover| {
+                    ui.assign_list(popover, tasks.first().cloned().unwrap_or_default())
+                })
+            }),
+            Slot::Delete => Some(MenuItem::action("Delete", "trash", move || {
+                ui.ask_delete_selection()
+            })),
+        }
+    }
+
+    /// Complete on the selection: its open tasks, in the order of the list,
+    /// in one go (one sound), with the notice with Undo.
+    fn complete_selection(self: &Rc<Self>, open: &[String]) {
+        let task_ids = self.in_screen_order(open);
+        if task_ids.is_empty() {
+            return;
+        }
+        let count = task_ids.len();
+        self.selection.borrow_mut().clear();
+        self.write_selection(
+            vec![Op::Act(Action::ToggleTasks { task_ids })],
+            Undone::Completed,
+            count,
+        );
+        self.render();
     }
 
     /// A new project (in an area, or loose), opened with its title to type.

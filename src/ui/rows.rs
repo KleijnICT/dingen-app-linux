@@ -160,8 +160,9 @@ impl Ui {
                                 };
                                 edit::change_task(&task.id, edit::when_fields(when, part))
                             })
-                            .collect();
-                        ui2.write(ops);
+                            .collect::<Vec<_>>();
+                        let count = ops.len();
+                        ui2.write_selection(ops, Undone::Rescheduled, count);
                     },
                 )
             }));
@@ -199,7 +200,12 @@ impl Ui {
             }
             ui.selection.borrow_mut().clear();
             let task_ids = ui.in_screen_order(&tasks);
-            ui.write(vec![Op::Act(Action::DeleteTasks { task_ids })]);
+            let count = task_ids.len();
+            ui.write_selection(
+                vec![Op::Act(Action::DeleteTasks { task_ids })],
+                Undone::Deleted,
+                count,
+            );
         }));
         let popover = self.sheet();
         popover.set_parent(row);
@@ -723,9 +729,12 @@ impl Ui {
         let account = self.account.borrow().clone();
         let today = today();
         let mut question = None;
+        // Tasks dragged: two or more show the notice with Undo.
+        let mut moved = 0;
         let ops = match (kind, spot) {
             ("task", spot) => {
                 let moving = self.dragged(id);
+                moved = moving.len();
                 if let Spot::Row { group, .. } | Spot::GroupEnd(group) = spot {
                     question = move_question(&account, &moving, group);
                 }
@@ -789,9 +798,9 @@ impl Ui {
             _ => return,
         };
         match question {
-            Some(question) => self.ask_to_move(&question, ops),
+            Some(question) => self.ask_to_move(&question, ops, moved),
             None => {
-                self.write(ops);
+                self.write_selection(ops, Undone::Moved, moved);
                 // It shows where it landed at once, not when the worker is done.
                 self.render();
             }
@@ -800,7 +809,7 @@ impl Ui {
 
     /// A drop that would put tasks in another project or area asks first
     /// (decided 3 Dec 2026, D1); Cancel leaves them where they were.
-    fn ask_to_move(self: &Rc<Self>, question: &str, ops: Vec<Op>) {
+    fn ask_to_move(self: &Rc<Self>, question: &str, ops: Vec<Op>, moved: usize) {
         let dialog = adw::AlertDialog::new(Some(question), None);
         dialog.add_responses(&[("cancel", tr("Cancel")), ("move", tr("Move"))]);
         dialog.set_response_appearance("move", adw::ResponseAppearance::Suggested);
@@ -810,7 +819,7 @@ impl Ui {
         let ui = self.clone();
         dialog.connect_response(None, move |_, response| {
             if response == "move" {
-                ui.write(ops.clone());
+                ui.write_selection(ops.clone(), Undone::Moved, moved);
                 ui.render();
             }
         });

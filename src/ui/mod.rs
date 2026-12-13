@@ -11,6 +11,7 @@ use crate::icons::{app_mark, area_icon, icon};
 use crate::prefs;
 use crate::session::Session;
 use crate::theme::{Palette, Theme};
+use crate::undo::{Undoable, Undone};
 use crate::worker::{self, Command, Event, Status};
 use adw::prelude::*;
 use dingen_core::model::{Account, Project, Task, When};
@@ -39,10 +40,12 @@ mod pages;
 mod panel;
 mod review;
 mod rows;
+mod selection_bar;
 mod settings;
 mod sheets;
 mod sidebar;
 mod signin;
+mod undo;
 mod widgets;
 mod wrap;
 
@@ -118,6 +121,8 @@ struct Ui {
     window: adw::ApplicationWindow,
     /// The buttons of the page in the content head: new, when, move, tags.
     toolbar: gtk::Box,
+    /// The notice with Undo after an action on a selection.
+    undo_notice: Rc<undo::UndoNotice>,
 
     /// The selected tasks, in the order they were chosen, and where a range starts.
     selection: RefCell<Vec<String>>,
@@ -221,6 +226,8 @@ impl Ui {
                 email,
                 message,
             } => {
+                // Signed out: there is nothing left to undo.
+                self.dismiss_undo();
                 self.signin.show(&server, &email, message);
                 self.stack.set_visible_child_name("signin");
             }
@@ -229,6 +236,7 @@ impl Ui {
                 self.stack.set_visible_child_name("signin");
             }
             Event::WhenSet(set) => *self.when_set.borrow_mut() = set,
+            Event::Undo(notice, writes) => self.show_undo(notice, writes),
             Event::Rest { id, result } => {
                 let answer = self.rest_waiting.borrow_mut().remove(&id);
                 if let Some(answer) = answer {
@@ -790,10 +798,16 @@ pub fn build(app: &adw::Application, show: bool) {
         .hexpand(true)
         .child(&clamp)
         .build();
+    // The notice with Undo lies over the bottom of the list (spec/entities.md §11).
+    let undo_notice = undo::build(&palette);
+    let content_overlay = gtk::Overlay::new();
+    content_overlay.set_vexpand(true);
+    content_overlay.set_child(Some(&content_scroll));
+    content_overlay.add_overlay(&undo_notice.bar);
     let content_pane = column(0);
     content_pane.set_hexpand(true);
     content_pane.append(&content_handle);
-    content_pane.append(&content_scroll);
+    content_pane.append(&content_overlay);
 
     // The task panel.
     let panel_head = pane_head();
@@ -920,6 +934,7 @@ pub fn build(app: &adw::Application, show: bool) {
         signin: Rc::new(signin),
         window: window.clone(),
         toolbar,
+        undo_notice,
         selection: RefCell::new(vec![]),
         anchor: RefCell::new(None),
         rows: RefCell::new(vec![]),
@@ -1027,6 +1042,7 @@ pub fn build(app: &adw::Application, show: bool) {
     search.connect_activate(move |_, _| handle.open_search());
     window.add_action(&search);
     keys::connect(&ui);
+    undo::connect(&ui);
 
     // Events from the worker.
     let handle = ui.clone();
