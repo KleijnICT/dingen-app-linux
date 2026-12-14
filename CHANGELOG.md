@@ -6,6 +6,19 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+### Fixed
+
+- Dingen no longer waits for good on another program. Looking up the
+  sign-in in the keyring gives up after 5 seconds: the window then says
+  that the keyring does not answer, with Try again, instead of staying
+  empty, and `dingen add`, `complete`, `reopen` and `today --json` (without
+  the app) exit with code 5 and `{"version":1,"error":"keyring"}`. Storing
+  the sign-in may take a minute (a new keyring asks for its password).
+  `hyprctl`, `omarchy-theme-color` and `update-desktop-database` get 2 to 3
+  seconds; past that Dingen goes on without them (the theme file read
+  directly, the shortcut not checked or reloaded) and says so on stderr.
+  A program that is too slow is ended, with what it started.
+
 ## 1.0.0-rc.3
 
 A fix release for Linux only: checking off a task could freeze Dingen when

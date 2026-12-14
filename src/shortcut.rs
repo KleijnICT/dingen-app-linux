@@ -331,11 +331,14 @@ fn live() -> bool {
         })
 }
 
+/// `hyprctl` with a short limit: past it, the answer is "nothing", as when
+/// hyprctl is not there (no live check, no reload).
 fn hyprctl(args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new("hyprctl").args(args).output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    let mut command = std::process::Command::new("hyprctl");
+    command.args(args);
+    let ran = crate::child::run(&mut command, None, crate::child::HYPRCTL).ok()?;
+    ran.success()
+        .then(|| String::from_utf8_lossy(&ran.stdout).into_owned())
 }
 
 fn live_binds() -> Option<Value> {

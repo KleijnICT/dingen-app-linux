@@ -1,0 +1,17 @@
+// A keyring that does not answer (DINGEN_THEN, with DINGEN_KEYRING=locked
+// and keyring-signin.txt first): after 5 seconds the page says so, instead
+// of an empty window for good; Try again, now answered, opens the account.
+resize:1280x900
+wait:2000
+names:keyring:
+wait:5000
+names:keyring:
+windowshot:keyring
+click:#keyring:again
+wait:3000
+names:keyring:
+click:#nav:inbox
+wait:800
+names:row:
+windowshot:after
+quit

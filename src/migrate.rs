@@ -69,11 +69,9 @@ pub fn run(app_id: &str) -> Vec<String> {
             }
         }
         if launcher {
-            let _ = std::process::Command::new("update-desktop-database")
-                .arg(data.join("applications"))
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
+            let mut command = std::process::Command::new("update-desktop-database");
+            command.arg(data.join("applications"));
+            let _ = crate::child::run(&mut command, None, crate::child::HELPER);
         }
     }
     if let Some(keys) = shortcut::current() {

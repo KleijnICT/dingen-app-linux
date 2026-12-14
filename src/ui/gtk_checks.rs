@@ -16,6 +16,30 @@ fn gtk_checks() {
     drag_marks_cleared();
     long_checklist_items_wrap();
     selection_bar_folds_in_order();
+    keyring_page_says_so_and_tries_again();
+}
+
+/// The page for a keyring that does not answer: the heading, and Try again
+/// as a named button, nothing without a name.
+fn keyring_page_says_so_and_tries_again() {
+    let (page, again) = signin::build_keyring_page();
+    assert_eq!(again.widget_name(), "keyring:again");
+    assert_eq!(again.label().as_deref(), Some(crate::i18n::tr("Try again")));
+    let mut texts = vec![];
+    let mut child = page.first_child();
+    while let Some(widget) = child {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            texts.push(label.text().to_string());
+        }
+        child = widget.next_sibling();
+    }
+    assert!(
+        texts
+            .iter()
+            .any(|t| t == crate::i18n::tr("The keyring does not answer")),
+        "{texts:?}"
+    );
+    assert!(a11y::unnamed(page.upcast_ref()).is_empty());
 }
 
 /// A long checklist item (or an address without spaces) asks for no more

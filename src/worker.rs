@@ -96,6 +96,10 @@ pub enum Event {
         email: String,
         message: Option<&'static str>,
     },
+    /// The keyring did not answer within its limit while opening the stored
+    /// session (`session::KEYRING`): a page that says so, with Try again
+    /// (which sends `Start`).
+    KeyringSilent,
     /// The account has two-step verification: ask for a code.
     NeedCode {
         message: Option<&'static str>,
@@ -234,8 +238,11 @@ impl Worker {
         let Some(session) = self.session.clone() else {
             return self.ask_sign_in(None);
         };
-        let Some(token) = session.token() else {
-            return self.ask_sign_in(None);
+        let token = match session.token() {
+            Ok(Some(token)) => token,
+            Ok(None) => return self.ask_sign_in(None),
+            // Not "starting" for good: the window says so and can try again.
+            Err(_) => return self.send(Event::KeyringSilent),
         };
         self.open(
             session,

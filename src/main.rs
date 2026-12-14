@@ -3,6 +3,7 @@
 mod activity;
 mod agents;
 mod background;
+mod child;
 mod cli;
 mod edit;
 mod i18n;

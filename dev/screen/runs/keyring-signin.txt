@@ -1,0 +1,19 @@
+// The first start for keyring-locked.txt: sign in (the token goes to the
+// stand-in keyring), one task, quit.
+resize:1280x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+click:#nav:inbox
+wait:800
+action:win.new-task
+wait:600
+fill:#edit:title=Kept
+blur
+wait:1500
+quit

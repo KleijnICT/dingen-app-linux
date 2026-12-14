@@ -15,7 +15,7 @@
 # DINGEN_SERVER_REPO (default ~/Projects/dingen-app).
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-run_file=$(realpath "$1"); work=$(realpath -m "$2"); kind=${3:-plain}; scheme=${4:-light}; setup=${5:-}
+run_file=$(realpath "$1"); [ -n "${DINGEN_THEN:-}" ] && DINGEN_THEN=$(realpath "$DINGEN_THEN"); work=$(realpath -m "$2"); kind=${3:-plain}; scheme=${4:-light}; setup=${5:-}
 server_repo=${DINGEN_SERVER_REPO:-$HOME/Projects/dingen-app}
 [ -x "$repo/target/debug/dingen" ] || { echo "build first: cargo build -j2"; exit 1; }
 mkdir -p "$work"
@@ -87,11 +87,24 @@ if [ -n "${DINGEN_NET:-}" ]; then
   WORK="$work" sh "$DINGEN_NET" >"$work/net.log" 2>&1 &
   pids+=($!)
 fi
-env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
-  XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:30 \
-  GIO_USE_NETWORK_MONITOR=netlink ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG="${DINGEN_LANG:-en_US.UTF-8}" \
-  HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
-  XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
-  DINGEN_APP_ID=app.dingen.client.test DINGEN_SHOTS="$work/shots" DINGEN_DO="$(cat "$run_file")" \
-  timeout 120 dbus-run-session -- "$repo/target/debug/dingen" >"$work/app.log" 2>&1 || true
-grep "^dev: " "$work/app.log" || true
+# launch <run file> <log>: the app with that DINGEN_DO script.
+launch() {
+  env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
+    XDG_RUNTIME_DIR="$run" GDK_BACKEND=broadway BROADWAY_DISPLAY=:30 \
+    GIO_USE_NETWORK_MONITOR=netlink ADW_DEBUG_COLOR_SCHEME="prefer-$scheme" LANG="${DINGEN_LANG:-en_US.UTF-8}" \
+    HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
+    XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
+    DINGEN_APP_ID=app.dingen.client.test DINGEN_SHOTS="$work/shots" DINGEN_DO="$(cat "$1")" \
+    timeout 120 dbus-run-session -- "$repo/target/debug/dingen" >"$2" 2>&1 || true
+  grep "^dev: " "$2" || true
+}
+launch "$run_file" "$work/app.log"
+# DINGEN_THEN=<run file>: the app once more, on the same HOME (signed in
+# as the first run left it), with that script. DINGEN_KEYRING=locked: in
+# that start the stand-in keyring's first lookup hangs, as a locked
+# keyring waiting for its prompt does (dev/screen/bin/secret-tool).
+if [ -n "${DINGEN_THEN:-}" ]; then
+  [ "${DINGEN_KEYRING:-}" = locked ] && touch "$home/secrets.locked"
+  echo "dev: --- second start"
+  launch "$DINGEN_THEN" "$work/app2.log"
+fi

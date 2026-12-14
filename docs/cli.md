@@ -48,6 +48,7 @@ and exits 0 with nothing on stdout).
 | 2 | usage | nothing; the usage (or, for `add --stdin`, a fixed line) on stderr |
 | 3 | not signed in | `{"version":1,"error":"signed-out"}` |
 | 4 | no such task | `{"version":1,"error":"not-found"}` |
+| 5 | the keyring did not answer within 5 seconds (locked and waiting for its prompt, or stuck); only when the app does not run | `{"version":1,"error":"keyring"}` |
 
 What a command writes to stderr is fixed text: the usage, a fixed line, or
 a note from the first start with the new application id (paths of files it

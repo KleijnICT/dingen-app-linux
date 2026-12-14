@@ -139,6 +139,7 @@ dependencies = [
  "gio",
  "gtk4",
  "libadwaita",
+ "libc",
  "libloading",
  "qrcode",
  "serde_json",

@@ -231,6 +231,7 @@ impl Ui {
                 self.signin.show(&server, &email, message);
                 self.stack.set_visible_child_name("signin");
             }
+            Event::KeyringSilent => self.stack.set_visible_child_name("keyring"),
             Event::NeedCode { message } => {
                 self.signin.show_code(message);
                 self.stack.set_visible_child_name("signin");
@@ -876,6 +877,8 @@ pub fn build(app: &adw::Application, show: bool) {
     let stack = gtk::Stack::new();
     stack.add_named(&gtk::Box::new(gtk::Orientation::Vertical, 0), Some("starting"));
     stack.add_named(&signin_page, Some("signin"));
+    let (keyring_page, keyring_again) = signin::build_keyring_page();
+    stack.add_named(&keyring_page, Some("keyring"));
     stack.add_named(&main, Some("main"));
 
     let window = adw::ApplicationWindow::builder()
@@ -1123,6 +1126,11 @@ pub fn build(app: &adw::Application, show: bool) {
         handle.render();
     });
 
+    let handle = ui.clone();
+    keyring_again.connect_clicked(move |_| {
+        handle.stack.set_visible_child_name("starting");
+        handle.send(Command::Start);
+    });
     ui.send(Command::Start);
     // Closing the window keeps Dingen running in the background, unless
     // that is switched off; Ctrl+Q quits.

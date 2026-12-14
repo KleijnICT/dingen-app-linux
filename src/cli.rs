@@ -28,6 +28,8 @@ pub const EXIT_FAILED: i32 = 1;
 pub const EXIT_USAGE: i32 = 2;
 pub const EXIT_SIGNED_OUT: i32 = 3;
 pub const EXIT_NOT_FOUND: i32 = 4;
+/// The keyring did not answer within its limit (`session::KEYRING`).
+pub const EXIT_KEYRING: i32 = 5;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -555,7 +557,9 @@ struct Local {
 
 fn local() -> Result<Local, &'static str> {
     let session = crate::session::Session::load().ok_or("signed-out")?;
-    let token = session.token().ok_or("signed-out")?;
+    // A keyring that does not answer is a fixed error after a few seconds,
+    // not a command that waits for good.
+    let token = session.token().map_err(|_| "keyring")?.ok_or("signed-out")?;
     let replica = dingen_core::replica::Replica::open(&session.replica_file()).map_err(|_| "replica")?;
     Ok(Local {
         session,
@@ -780,6 +784,7 @@ fn fail(code: &'static str, print: &dyn Fn(&Value)) -> i32 {
     match code {
         "signed-out" => EXIT_SIGNED_OUT,
         "not-found" => EXIT_NOT_FOUND,
+        "keyring" => EXIT_KEYRING,
         _ => EXIT_FAILED,
     }
 }
@@ -789,6 +794,7 @@ fn exit_of(answer: &Value) -> i32 {
         None => EXIT_OK,
         Some("signed-out") => EXIT_SIGNED_OUT,
         Some("not-found") => EXIT_NOT_FOUND,
+        Some("keyring") => EXIT_KEYRING,
         Some(_) => EXIT_FAILED,
     }
 }

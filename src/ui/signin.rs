@@ -703,6 +703,36 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     )
 }
 
+/// The page when the keyring does not answer while the stored session is
+/// opened (`session::KEYRING`): what is wrong, and Try again, instead of an
+/// empty window that waits for good.
+pub(super) fn build_keyring_page() -> (gtk::Box, gtk::Button) {
+    let page = column(12);
+    page.set_width_request(320);
+    page.set_halign(gtk::Align::Center);
+    page.set_valign(gtk::Align::Center);
+    let title = row_box(12);
+    title.add_css_class("signin-brand");
+    title.append(&crate::icons::app_mark(32));
+    title.append(&label("Dingen", &["signin-title"]));
+    page.append(&title);
+    let heading = label(tr("The keyring does not answer"), &["empty-title"]);
+    heading.set_halign(gtk::Align::Start);
+    page.append(&heading);
+    let text = label(
+        tr("Dingen keeps your sign-in in the system keyring, and it did not answer. If it asks for its password, unlock it, then try again."),
+        &["signin-text"],
+    );
+    text.set_wrap(true);
+    text.set_max_width_chars(36);
+    page.append(&text);
+    let again = gtk::Button::with_label(tr("Try again"));
+    again.add_css_class("button-primary");
+    again.set_widget_name("keyring:again");
+    page.append(&again);
+    (page, again)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

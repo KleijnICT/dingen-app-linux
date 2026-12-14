@@ -68,6 +68,5 @@ blur
 wait:600
 click:#nav:logbook
 wait:1200
-names:row:
 windowshot:logbook
 quit
