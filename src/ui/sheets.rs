@@ -526,15 +526,20 @@ impl Ui {
     fn write_with(&self, ops: Vec<Op>, undo: Option<Undoable>) {
         // Every edit of the user in the app comes through here (sync never
         // does): a completing one sounds, once (spec/entities.md §11).
-        // Ticking a checklist item sounds higher; one sound per edit.
+        // Ticking a checklist item sounds higher; one sound per edit. Which
+        // one is decided on the account before the edit; the edit is sent
+        // first, and the sound never waits (src/sound.rs): a broken output
+        // costs the sound, not the edit or the window.
         let account = self.account.borrow();
-        if edit::completes(&account, &ops) {
-            crate::sound::completed();
-        } else if edit::ticks_item(&account, &ops) {
-            crate::sound::item_ticked();
-        }
+        let completes = edit::completes(&account, &ops);
+        let ticks = !completes && edit::ticks_item(&account, &ops);
         drop(account);
         self.send_write(ops, undo);
+        if completes {
+            crate::sound::completed();
+        } else if ticks {
+            crate::sound::item_ticked();
+        }
     }
 
     /// An edit that does not sound: Mark as done in a reminder's

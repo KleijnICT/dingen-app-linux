@@ -81,6 +81,7 @@ for a server on the desktop's loopback (the sink listens on 127.0.0.1:2526).
 | `checklist-long.txt` | `plain` | Long checklist items and an address wrap in the panel; editing, a narrower window, a done item |
 | `app-mark.txt` | `plain` | The app icon next to "Dingen" on the sign-in screen (32 px) and in the sidebar's head (20 px), light or dark |
 | `bulk-undo.txt` | `plain` | Select three tasks: the selection bar (wide, and narrow with ⋮), Complete, the notice "3 tasks completed · Undo", and Undo brings them back |
+| `sound-hang.txt` | `plain`, with `DINGEN_DO_SOUND=hang` | The sound output hangs at the first check-off: every check-off is still written (all in the Logbook), the window goes on, one `dev: sound asked` line (the later sounds are dropped), and the app quits |
 | `request-off.txt` | `mail light` | No link when the server takes no requests |
 | `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
 

@@ -709,24 +709,9 @@ fn toggle(id: &str, complete: bool, print: &dyn Fn(&Value)) -> i32 {
         }
         Ok(Some(ops)) => ops,
     };
-    let today = crate::ui::local_today();
-    if edit::write_all(
-        &mut local.replica,
-        &ops,
-        &today,
-        &now(),
-        &mut dingen_core::ids::ulid,
-    )
-    .is_err()
-    {
+    let Ok((written, sound)) = toggle_in(&mut local.replica, &ops, complete) else {
         return fail("replica", print);
-    }
-    let written = local.replica.account().unwrap_or_default();
-    // The user's own check-off: the sound, as from the checkbox (§11).
-    let sounds = complete && crate::sound::sounds(crate::sound::enabled(), crate::sound::Desktop::now());
-    if complete {
-        crate::sound::completed();
-    }
+    };
     let synced = sync_briefly(local);
     let pushed = synced.is_some();
     print(&toggle_answer(
@@ -735,11 +720,27 @@ fn toggle(id: &str, complete: bool, print: &dyn Fn(&Value)) -> i32 {
         true,
         Some(pushed),
     ));
-    if sounds {
-        // The sound plays in libcanberra's thread: let it finish.
-        std::thread::sleep(std::time::Duration::from_millis(1000));
+    if let Some(sound) = sound {
+        // The sound plays from libcanberra's side: let it finish, counted
+        // from when it was asked for (the sync usually took that long), and
+        // never longer, even when the sound hangs.
+        crate::sound::linger(sound, std::time::Duration::from_millis(1000));
     }
     EXIT_OK
+}
+
+/// Writes a check-off to the replica, then asks for the sound, as the
+/// checkbox does (§11): the write never waits for the sound, and the sound
+/// never for anything (src/sound.rs). The account as written.
+fn toggle_in(
+    replica: &mut dingen_core::replica::Replica,
+    ops: &[Op],
+    complete: bool,
+) -> Result<(Account, Option<crate::sound::Asked>), String> {
+    let today = crate::ui::local_today();
+    edit::write_all(replica, ops, &today, &now(), &mut dingen_core::ids::ulid)?;
+    let written = replica.account().unwrap_or_default();
+    Ok((written, complete.then(crate::sound::completed).flatten()))
 }
 
 fn today_alone(print: &dyn Fn(&Value)) -> i32 {
@@ -989,6 +990,34 @@ mod tests {
             assert_eq!(e["calendar"], "Work");
             assert!(e["color"].as_str().unwrap().starts_with('#'));
         }
+    }
+
+    #[test]
+    fn complete_writes_first_and_never_waits_for_a_hanging_sound() {
+        // In tests every sound hangs, as on the MacBook whose output fell
+        // back to a broken HDMI sink (src/sound.rs): three check-offs in a
+        // row come back at once, each written, the sounds after the first
+        // dropped instead of stacked.
+        let account = account();
+        let mut replica = Replica::in_memory().unwrap();
+        let start = std::time::Instant::now();
+        for id in ["C1", "C2", "C3"] {
+            let op = edit::new_task(&account, TODAY, id, &edit::Place::Inbox, None);
+            edit::write_all(
+                &mut replica,
+                &[op],
+                TODAY,
+                "2026-12-02T08:00:00.000Z",
+                &mut dingen_core::ids::ulid,
+            )
+            .unwrap();
+            let before = replica.account().unwrap();
+            let ops = toggle_for(&before, id, true).unwrap().expect("open, so a write");
+            let (written, _) = toggle_in(&mut replica, &ops, true).unwrap();
+            assert!(!written.task(id).unwrap().is_open(), "{id} written as done");
+            assert!(!replica.account().unwrap().task(id).unwrap().is_open());
+        }
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
     }
 
     #[test]
