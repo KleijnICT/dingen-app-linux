@@ -2,9 +2,19 @@
 //! system keyring (Secret Service), never into a file.
 
 use serde_json::{json, Value};
-use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::Duration;
+
+/// How long a keyring lookup may take before Dingen says the keyring does
+/// not answer (a locked keyring's prompt, or a Secret Service that is stuck).
+pub const KEYRING: Duration = Duration::from_secs(5);
+/// Storing at sign-in may first ask for a new keyring's password: longer.
+pub const KEYRING_STORE: Duration = Duration::from_secs(60);
+
+/// The keyring did not answer in time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KeyringSilent;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Session {
@@ -86,33 +96,86 @@ impl Session {
         command
     }
 
-    /// Stores the session token in the keyring. False when there is no keyring.
+    /// Stores the session token in the keyring. False when there is no
+    /// keyring, or it did not answer within [`KEYRING_STORE`].
     pub fn store_token(&self, token: &str) -> bool {
         // The token goes in through standard input, so it is in no command line.
-        let child = self
-            .secret_tool("store")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn();
-        let Ok(mut child) = child else { return false };
-        if let Some(mut stdin) = child.stdin.take() {
-            let _ = stdin.write_all(token.as_bytes());
-        }
-        child.wait().is_ok_and(|status| status.success())
+        crate::child::run(
+            &mut self.secret_tool("store"),
+            Some(token.as_bytes()),
+            KEYRING_STORE,
+        )
+        .is_ok_and(|ran| ran.success())
     }
 
-    pub fn token(&self) -> Option<String> {
-        let output = self.secret_tool("lookup").stderr(Stdio::null()).output().ok()?;
-        let token = String::from_utf8(output.stdout).ok()?.trim().to_string();
-        (output.status.success() && !token.is_empty()).then_some(token)
+    /// The session token: `Ok(None)` when the keyring has none (or there is
+    /// no keyring), `Err` when the keyring did not answer within
+    /// [`KEYRING`] (locked and waiting for a prompt, or stuck).
+    pub fn token(&self) -> Result<Option<String>, KeyringSilent> {
+        lookup(&mut self.secret_tool("lookup"), KEYRING)
     }
 
     pub fn clear_token(&self) {
-        let _ = self
-            .secret_tool("clear")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let _ = crate::child::run(&mut self.secret_tool("clear"), None, KEYRING);
+    }
+}
+
+/// A `secret-tool lookup`, at most `limit`.
+fn lookup(command: &mut Command, limit: Duration) -> Result<Option<String>, KeyringSilent> {
+    match crate::child::run(command, None, limit) {
+        Ok(ran) => {
+            let found = ran.success();
+            let token = String::from_utf8(ran.stdout)
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            Ok((found && !token.is_empty()).then_some(token))
+        }
+        // No secret-tool: no keyring, so signed out, as before.
+        Err(crate::child::Failed::Start) => Ok(None),
+        Err(crate::child::Failed::TooSlow) => Err(KeyringSilent),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    /// A lookup by a stand-in `secret-tool` (never the real one: nothing
+    /// here reaches a keyring), a script in a folder of its own, removed after.
+    fn ask(name: &str, script: &str, limit: Duration) -> Result<Option<String>, KeyringSilent> {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("dingen-keyring-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("secret-tool");
+        std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let answer = lookup(Command::new(&path).arg("lookup"), limit);
+        let _ = std::fs::remove_dir_all(&dir);
+        answer
+    }
+
+    #[test]
+    fn a_keyring_that_answers_gives_the_token_or_none() {
+        let limit = Duration::from_secs(5);
+        assert_eq!(ask("found", "echo tok3n", limit), Ok(Some("tok3n".into())));
+        assert_eq!(ask("none", "exit 1", limit), Ok(None));
+        let mut missing = Command::new("/nonexistent/secret-tool");
+        assert_eq!(lookup(&mut missing, limit), Ok(None), "no keyring: signed out");
+    }
+
+    #[test]
+    fn a_keyring_that_does_not_answer_is_a_fixed_error_in_time() {
+        // A locked keyring waiting on its prompt, or a stuck Secret Service:
+        // secret-tool waits for good, deaf to TERM.
+        let start = Instant::now();
+        let silent = ask(
+            "silent",
+            "trap '' TERM; while :; do sleep 1; done",
+            Duration::from_millis(400),
+        );
+        assert_eq!(silent, Err(KeyringSilent));
+        assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
     }
 }

@@ -522,6 +522,11 @@ const NL: &[(&str, &str)] = &[
     ("That is everything.", "Dat is alles."),
     ("Token for {name}. Copy it now; it will not be shown again.", "Token voor {name}. Kopieer hem nu; hij wordt niet opnieuw getoond."),
     ("Try again", "Opnieuw"),
+    ("The keyring does not answer", "De sleutelbos antwoordt niet"),
+    (
+        "Dingen keeps your sign-in in the system keyring, and it did not answer. If it asks for its password, unlock it, then try again.",
+        "Dingen bewaart je aanmelding in de sleutelbos van het systeem, en die antwoordde niet. Vraagt hij om zijn wachtwoord, ontgrendel hem dan en probeer het opnieuw.",
+    ),
     ("Unassigned", "Niet toegewezen"),
     ("What you and your agents do shows up here.", "Wat jij en je agents doen, verschijnt hier."),
     ("Who", "Wie"),

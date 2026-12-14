@@ -150,14 +150,12 @@ fn omarchy_colors() -> Option<BTreeMap<String, String>> {
         "omarchy-theme-color",
         "/usr/share/omarchy/bin/omarchy-theme-color",
     ] {
-        if let Ok(output) = Command::new(command)
-            .arg("--file")
-            .arg(&file)
-            .arg("--all")
-            .output()
-        {
+        // Past its limit the file is read directly, as without the command.
+        let mut asked = Command::new(command);
+        asked.arg("--file").arg(&file).arg("--all");
+        if let Ok(output) = crate::child::run(&mut asked, None, crate::child::HELPER) {
             let colors = parse_colors(&String::from_utf8_lossy(&output.stdout), '\t');
-            if output.status.success() && colors.contains_key("background") {
+            if output.success() && colors.contains_key("background") {
                 return Some(colors);
             }
         }

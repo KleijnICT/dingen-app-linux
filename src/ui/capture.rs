@@ -65,13 +65,11 @@ fn place_on_hyprland(app_id: &str) {
     if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_none() {
         return;
     }
-    // Quick (a local socket); without hyprctl the drawer still opens.
-    let _ = std::process::Command::new("hyprctl")
-        .arg("eval")
-        .arg(hyprland_rule(app_id))
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
+    // Quick (a local socket); without hyprctl, or past its limit, the
+    // drawer still opens, where Hyprland puts it.
+    let mut command = std::process::Command::new("hyprctl");
+    command.arg("eval").arg(hyprland_rule(app_id));
+    let _ = crate::child::run(&mut command, None, crate::child::HYPRCTL);
 }
 
 /// What the drawer has chosen for When.
