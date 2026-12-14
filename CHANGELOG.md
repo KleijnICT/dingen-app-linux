@@ -6,6 +6,19 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+### Fixed
+
+- Checking off a task could freeze Dingen for good, and the check-off was
+  lost: the completion sound was played on the window's thread, before the
+  change was written, and libcanberra can block there for good when the
+  sound output is broken (seen after Bluetooth headphones went away and the
+  output fell back to a faulty HDMI sink). The change is now written first,
+  and the sound plays on a thread of its own: a hanging output costs the
+  sound, never the window or the change. With a PulseAudio or PipeWire
+  server, the sound no longer falls back to ALSA, where it hung.
+- `dingen complete` no longer waits for the sound: it answers after the
+  sync, and waits at most one second for the sound to finish.
+
 ## 1.0.0-rc.2 - 2026-12-13
 
 The second release candidate for 1.0.0: a new app icon, a sound for checklist

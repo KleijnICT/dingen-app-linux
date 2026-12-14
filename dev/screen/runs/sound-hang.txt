@@ -1,0 +1,73 @@
+// A sound output that hangs (dev/headless.sh … plain light, with
+// DINGEN_DO_SOUND=hang): the sound thread hangs at the first check-off, as
+// libcanberra did in snd_pcm_prepare. Every check-off is still written, the
+// window goes on, the later sounds are dropped (one `dev: sound asked`
+// line), and the app quits.
+resize:1280x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+click:#nav:inbox
+wait:800
+action:win.new-task
+wait:600
+fill:#edit:title=First
+blur
+wait:400
+action:win.new-task
+wait:600
+fill:#edit:title=Second
+blur
+wait:400
+action:win.new-task
+wait:600
+fill:#edit:title=Third
+blur
+wait:400
+action:win.new-task
+wait:600
+fill:#edit:title=Fourth
+blur
+wait:600
+key:window=Escape
+wait:600
+key:window=Escape
+wait:400
+names:row:
+key:window=Down
+wait:200
+key:window=Down+shift
+wait:500
+click:#toolbar:complete
+wait:1200
+key:window=Down
+wait:300
+key:window=Return
+wait:800
+click:#panel:check
+wait:800
+key:window=Escape
+wait:600
+key:window=Down
+wait:300
+key:window=Return
+wait:800
+click:#panel:check
+wait:800
+key:window=Escape
+wait:600
+action:win.new-task
+wait:600
+fill:#edit:title=Still typing
+blur
+wait:600
+click:#nav:logbook
+wait:1200
+names:row:
+windowshot:logbook
+quit
