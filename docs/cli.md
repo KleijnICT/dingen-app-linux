@@ -64,7 +64,7 @@ without it, so ignore what you do not know.
 ```json
 {
   "version": 1,
-  "app": "1.0.0-rc.2",
+  "app": "1.0.0-rc.3",
   "date": "2026-12-02",
   "account": "you@example.com",
   "running": true,
