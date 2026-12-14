@@ -73,6 +73,10 @@ on a Broadway display of its own, against a server it starts on 8183 (with
 in `<work dir>/mail` and delivers nothing; `mail-refuse` refuses every mail).
 Use `windowshot:` there instead of `shot:`. `server.sh up mail` does the same
 for a server on the desktop's loopback (the sink listens on 127.0.0.1:2526).
+`DINGEN_THEN=<run file>` starts the app a second time on the same test
+HOME (as the first run left it, signed in) with that script;
+`DINGEN_KEYRING=locked` makes the stand-in keyring's first lookup in that
+start hang, as a locked keyring waiting for its prompt does.
 
 | Run | With | Shows |
 | --- | --- | --- |
@@ -81,7 +85,8 @@ for a server on the desktop's loopback (the sink listens on 127.0.0.1:2526).
 | `checklist-long.txt` | `plain` | Long checklist items and an address wrap in the panel; editing, a narrower window, a done item |
 | `app-mark.txt` | `plain` | The app icon next to "Dingen" on the sign-in screen (32 px) and in the sidebar's head (20 px), light or dark |
 | `bulk-undo.txt` | `plain` | Select three tasks: the selection bar (wide, and narrow with ⋮), Complete, the notice "3 tasks completed · Undo", and Undo brings them back |
-| `sound-hang.txt` | `plain`, with `DINGEN_DO_SOUND=hang` | The sound output hangs at the first check-off: every check-off is still written (all in the Logbook), the window goes on, one `dev: sound asked` line (the later sounds are dropped), and the app quits |
+| `sound-hang.txt` | `plain`, with `DINGEN_DO_SOUND=hang` | The sound output hangs at the first check-off: every check-off is still written (all four "You completed" in the Logbook), the window goes on, one `dev: sound asked` line (the later sounds are dropped), and the app quits |
+| `keyring-signin.txt`, then `keyring-locked.txt` | `plain`, with `DINGEN_THEN=dev/screen/runs/keyring-locked.txt DINGEN_KEYRING=locked` | The second start finds the keyring locked (its lookup hangs): after 5 seconds the page "The keyring does not answer", not an empty window; Try again opens the account with the task of the first start |
 | `request-off.txt` | `mail light` | No link when the server takes no requests |
 | `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
 
