@@ -6,6 +6,17 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+## 1.0.0-rc.3
+
+A fix release for Linux only: checking off a task could freeze Dingen when
+the sound output was broken. The rules are still those of Dingen 1.0.0-rc.2
+(the core `core-v1.0.0-rc.2`, conformance set 7); the server, web and
+Android stay at 1.0.0-rc.2.
+
+**Upgrading**
+
+- The sync protocol is unchanged (4). Nothing to do.
+
 ### Fixed
 
 - Checking off a task could freeze Dingen for good, and the check-off was

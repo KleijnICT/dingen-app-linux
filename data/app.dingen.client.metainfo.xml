@@ -118,6 +118,11 @@
   </screenshots>
 
   <releases>
+    <release version="1.0.0~rc.3" date="2026-12-14" type="development">
+      <description>
+        <p>Checking off a task no longer freezes Dingen when the sound output is broken: the change is written first, and the sound plays on its own.</p>
+      </description>
+    </release>
     <release version="1.0.0~rc.2" date="2026-12-13" type="development">
       <description>
         <p>A new app icon, the inbox, also next to the name in the sidebar and on the sign-in screen.</p>
