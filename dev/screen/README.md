@@ -88,6 +88,7 @@ start hang, as a locked keyring waiting for its prompt does.
 | `sound-hang.txt` | `plain`, with `DINGEN_DO_SOUND=hang` | The sound output hangs at the first check-off: every check-off is still written (all four "You completed" in the Logbook), the window goes on, one `dev: sound asked` line (the later sounds are dropped), and the app quits |
 | `keyring-signin.txt`, then `keyring-locked.txt` | `plain`, with `DINGEN_THEN=dev/screen/runs/keyring-locked.txt DINGEN_KEYRING=locked` | The second start finds the keyring locked (its lookup hangs): after 5 seconds the page "The keyring does not answer", not an empty window; Try again opens the account with the task of the first start |
 | `title-long-signin.txt`, then `title-long.txt` | `demo`, with `DINGEN_PAGE="Q4 VAT return" DINGEN_THEN=dev/screen/runs/title-long.txt` | The first start adds two agents with access to everything; the second gives Sam's project a title of some 120 characters: it wraps over three lines (four at 560px wide), the five members' badges sit under it as three avatars and "+2" |
+| `new-task-panel.txt` | `plain` | New task from the toolbar: Notes, When and List open, the rest in the Add row; OK closes the panel and leaves one task in the Inbox (the driver's click emits `clicked`, so it does not press the button the way a pointer does) |
 | `request-off.txt` | `mail light` | No link when the server takes no requests |
 | `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
 

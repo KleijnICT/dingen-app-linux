@@ -26,6 +26,10 @@ const FIELDS: [(&str, &str, &str); 10] = [
     ("assignee", "Assign", "Assign to someone"),
 ];
 
+/// The fields a task just made in the panel shows open, to fill in at once
+/// (as on the web): the rest stay in the Add row.
+const NEW_TASK_FIELDS: [&str; 3] = ["notes", "when", "list"];
+
 /// Which fields have a value.
 pub(super) fn has_value(field: &str, task: &Task, checklist: usize) -> bool {
     match field {
@@ -172,6 +176,11 @@ impl Ui {
         let close = icon_button("x", tr("Close"), &palette);
         close.set_widget_name("panel:close");
         close.set_action_name(Some("win.close-panel"));
+        // Pressing it must not take the focus from the title: leaving the
+        // title saves it, the panel is drawn again with the saved task, and
+        // the button pressed is gone before it is released, so the click
+        // was lost and the panel stayed open (Close saves the title itself).
+        close.set_focus_on_click(false);
         self.panel_actions.append(&close);
 
         let editor = column(0);
@@ -207,7 +216,10 @@ impl Ui {
         editor.append(&head);
 
         let checklist = account.checklist_of(&id).len();
-        let added = self.added.borrow().clone();
+        let mut added = self.added.borrow().clone();
+        if self.capture.borrow().is_some() {
+            added.extend(NEW_TASK_FIELDS);
+        }
         let can_assign = !self.agents.borrow().is_empty();
         let (shown, addable) = field_layout(&task, &added, checklist, can_assign);
         let has = |f: &str| shown.contains(&f);
@@ -275,6 +287,9 @@ impl Ui {
                 let button = gtk::Button::new();
                 button.set_child(Some(&content));
                 button.add_css_class("panel-add-button");
+                // As Close: a press must not save the title and redraw the
+                // panel before the click lands.
+                button.set_focus_on_click(false);
                 a11y::tip(&button, Some(tr(tooltip)));
                 button.set_widget_name(&format!("add:{field}"));
                 let ui = self.clone();
@@ -292,6 +307,8 @@ impl Ui {
         ok.add_css_class("panel-ok");
         ok.set_widget_name("panel:ok");
         ok.set_action_name(Some("win.close-panel"));
+        // As Close: OK keeps the focus where it is (see there).
+        ok.set_focus_on_click(false);
         footer.append(&ok);
         editor.append(&footer);
         self.panel_body.append(&editor);
@@ -1662,6 +1679,16 @@ mod tests {
         let done = task(json!({ "status": "completed" }));
         let (_, addable) = field_layout(&done, &[], 0, false);
         assert!(!addable.contains(&"repeat"), "only an open task starts repeating");
+    }
+
+    #[test]
+    fn a_new_task_shows_notes_when_and_list_open() {
+        let plain = task(json!({}));
+        let (shown, addable) = field_layout(&plain, &NEW_TASK_FIELDS, 0, false);
+        assert_eq!(shown, ["notes", "when", "list"]);
+        for folded in ["checklist", "deadline", "repeat", "duration", "tags"] {
+            assert!(addable.contains(&folded), "{folded} stays in the Add row");
+        }
     }
 
     #[test]
