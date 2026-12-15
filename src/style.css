@@ -468,7 +468,22 @@ button.move-item.pressed { font-weight: 600; }
 
 /* Pages: titles and notes that can be typed in. */
 .page-head { margin-bottom: 4px; }
-entry.title-input,
+textview.title-input,
+textview.title-input > text {
+  background: none;
+  color: @dg_fg;
+}
+/* The page title wraps (title_field); the label under it gives its size,
+   in the same font, 2px narrower for the cursor. */
+textview.title-input,
+label.title-sizer { font-size: 27px; font-weight: 700; }
+textview.title-input { padding: 4px 2px; }
+label.title-sizer { padding: 4px 4px 4px 2px; color: transparent; }
+label.title-sizer.hint { color: alpha(@dg_muted, 0.75); }
+.page-members { margin: 0 0 8px 36px; }
+/* The pie, the area icon and the menu by the title's first line. */
+.page-head > .head-control { margin-top: 6px; }
+.avatar-more { font-size: 12px; color: @dg_muted; margin-left: 2px; }
 entry.heading-input {
   background: none;
   border: none;
@@ -478,7 +493,6 @@ entry.heading-input {
   min-height: 0;
   color: @dg_fg;
 }
-entry.title-input { font-size: 27px; font-weight: 700; }
 entry.heading-input { font-weight: 600; padding: 8px 0; }
 .heading-row menubutton { opacity: 0; }
 .heading-row:hover menubutton,

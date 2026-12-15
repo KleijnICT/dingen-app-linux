@@ -1,0 +1,12 @@
+wait:3000
+focus:#edit:project-title
+fill:#edit:project-title=Prepare and file the Q4 VAT return with every receipt, invoice and bank statement checked against the ledger
+blur
+wait:1500
+windowshot:title-long-wide
+resize:560x800
+wait:1500
+windowshot:title-long-narrow
+size:#edit:project-title
+size:#member-avatars
+quit

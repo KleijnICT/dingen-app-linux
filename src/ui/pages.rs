@@ -111,6 +111,72 @@ pub(super) fn inline_entry(
     entry
 }
 
+/// The title of a project or area: one line that wraps onto the next ones
+/// instead of being cut off, so a long title stays readable next to the
+/// badges and the menu, in a narrow window too. Saves when Enter is pressed
+/// or the focus leaves it (Enter makes no line break; a pasted one becomes
+/// a space); Escape takes back what was typed. Returns the widget to place
+/// and the view.
+pub(super) fn title_field(
+    name: &str,
+    value: &str,
+    placeholder: &str,
+    commit: impl Fn(String) + 'static,
+) -> (gtk::Widget, gtk::TextView) {
+    let (field, view) = super::panel::item_field(name, value, placeholder, None);
+    field.remove_css_class("checklist-field");
+    field.add_css_class("title-field");
+    view.remove_css_class("checklist-input");
+    view.add_css_class("title-input");
+    if let Some(sizer) = field.downcast_ref::<gtk::Overlay>().and_then(|o| o.child()) {
+        sizer.remove_css_class("checklist-sizer");
+        sizer.add_css_class("title-sizer");
+    }
+    let saved = Rc::new(RefCell::new(value.to_string()));
+    let save = {
+        let (saved, commit) = (saved.clone(), Rc::new(commit));
+        move |view: &gtk::TextView| {
+            let text = super::panel::item_text(view);
+            if *saved.borrow() != text {
+                *saved.borrow_mut() = text.clone();
+                commit(text);
+            }
+        }
+    };
+    let keys = gtk::EventControllerKey::new();
+    let (field_view, on_key) = (view.clone(), save.clone());
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if key == gtk::gdk::Key::Return || key == gtk::gdk::Key::KP_Enter {
+            on_key(&field_view);
+            return glib::Propagation::Stop;
+        }
+        if key == gtk::gdk::Key::Escape && super::panel::item_text(&field_view) != *saved.borrow() {
+            field_view.buffer().set_text(&saved.borrow());
+            return glib::Propagation::Stop;
+        }
+        glib::Propagation::Proceed
+    });
+    view.add_controller(keys);
+    let focus = gtk::EventControllerFocus::new();
+    let field_view = view.clone();
+    focus.connect_leave(move |_| save(&field_view));
+    view.add_controller(focus);
+    (field, view)
+}
+
+/// Lines up the controls of a page head with the first line of its title,
+/// which may wrap onto more.
+fn top_align(head: &gtk::Box) {
+    let mut child = head.first_child();
+    while let Some(widget) = child {
+        if !widget.has_css_class("title-field") {
+            widget.set_valign(gtk::Align::Start);
+            widget.add_css_class("head-control");
+        }
+        child = widget.next_sibling();
+    }
+}
+
 /// Notes: text over several lines that saves when the focus leaves it.
 pub(super) fn notes_view(
     name: &str,
@@ -358,23 +424,22 @@ impl Ui {
         });
         head.append(&check);
         let (ui, pid) = (self.clone(), id.clone());
-        let title = inline_entry(
+        let (title, _) = title_field(
             "edit:project-title",
             &project.title,
             tr("Desired outcome, e.g. Bathroom is tiled"),
-            &["title-input"],
             move |title| ui.write(vec![edit::change("project", &pid, json!({ "title": title }))]),
         );
-        title.set_hexpand(true);
         if project.title.is_empty() && self.pending.borrow().is_none() && self.focus_next.borrow().is_none() {
             *self.focus_next.borrow_mut() = Some("edit:project-title".into());
         }
         head.append(&title);
-        if let Some(avatars) = self.member_avatars("project", &id) {
-            head.append(&avatars);
-        }
         head.append(&self.project_menu(project));
+        top_align(&head);
         self.content.append(&head);
+        if let Some(avatars) = self.member_avatars("project", &id) {
+            self.content.append(&avatars);
+        }
 
         let (ui, pid) = (self.clone(), id.clone());
         let notes = notes_view("edit:project-notes", &project.notes, tr("Notes"), move |notes| {
@@ -679,21 +744,13 @@ impl Ui {
         head.add_css_class("page-head");
         head.append(&self.area_appearance(area));
         let (ui, aid) = (self.clone(), id.clone());
-        let title = inline_entry(
-            "edit:area-title",
-            &area.title,
-            tr("Area title"),
-            &["title-input"],
-            move |title| ui.write(vec![edit::change("area", &aid, json!({ "title": title }))]),
-        );
-        title.set_hexpand(true);
+        let (title, _) = title_field("edit:area-title", &area.title, tr("Area title"), move |title| {
+            ui.write(vec![edit::change("area", &aid, json!({ "title": title }))])
+        });
         if area.title.is_empty() && self.pending.borrow().is_none() && self.focus_next.borrow().is_none() {
             *self.focus_next.borrow_mut() = Some("edit:area-title".into());
         }
         head.append(&title);
-        if let Some(avatars) = self.member_avatars("area", &id) {
-            head.append(&avatars);
-        }
         let (ui, aid) = (self.clone(), id.clone());
         head.append(&self.more_menu(
             "Area actions",
@@ -720,7 +777,11 @@ impl Ui {
                 ),
             ],
         ));
+        top_align(&head);
         self.content.append(&head);
+        if let Some(avatars) = self.member_avatars("area", &id) {
+            self.content.append(&avatars);
+        }
 
         let area_projects = containers.projects_by_area.get(&id).cloned().unwrap_or_default();
         for project_id in &area_projects {

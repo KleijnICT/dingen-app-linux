@@ -129,18 +129,34 @@ pub(super) fn avatar(ui: &Ui, member: Option<&Value>, fallback: &str, size: i32)
     circle.upcast()
 }
 
+/// The most avatars next to a title.
+const AVATARS: usize = 3;
+
+/// How many avatars show of so many members, and how many the "+N" counts
+/// (as on the web: "+N" above three).
+fn avatars_shown(members: usize) -> (usize, usize) {
+    (members.min(AVATARS), members.saturating_sub(AVATARS))
+}
+
 impl Ui {
-    /// Small avatars next to a title, when an agent reaches the place.
+    /// Small avatars on their own line under a title, when an agent reaches
+    /// the place: three, then "+N" for the rest (as on the web).
     pub(super) fn member_avatars(self: &Rc<Self>, kind: &str, id: &str) -> Option<gtk::Box> {
         let entries = self.access(kind, id)?;
         if !entries.iter().any(|(m, _)| m.starts_with("agent:")) {
             return None;
         }
         let stack = row_box(2);
-        stack.set_valign(gtk::Align::Center);
+        stack.set_widget_name("member-avatars");
+        stack.add_css_class("page-members");
+        stack.set_halign(gtk::Align::Start);
         a11y::tip(&stack, Some(tr("Members")));
-        for (member, _) in entries {
-            stack.append(&avatar(self, self.member(&member).as_ref(), &member, 22));
+        let (shown, more) = avatars_shown(entries.len());
+        for (member, _) in entries.iter().take(shown) {
+            stack.append(&avatar(self, self.member(member).as_ref(), member, 22));
+        }
+        if more > 0 {
+            stack.append(&label(&format!("+{more}"), &["avatar-more"]));
         }
         Some(stack)
     }
@@ -348,5 +364,18 @@ impl Ui {
             list.append(&hint);
         }
         list.upcast()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn three_avatars_then_the_rest_as_a_count() {
+        assert_eq!(avatars_shown(1), (1, 0));
+        assert_eq!(avatars_shown(3), (3, 0));
+        assert_eq!(avatars_shown(4), (3, 1));
+        assert_eq!(avatars_shown(9), (3, 6));
     }
 }

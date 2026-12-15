@@ -8,6 +8,9 @@ last number counts this app's own fixes.
 
 ### Fixed
 
+- A long project or area title is no longer cut off. It wraps onto more
+  lines, in a narrow window too, and the members' badges have a line of
+  their own under it: three, then "+N" for the rest (as on the web).
 - Dingen no longer waits for good on another program. Looking up the
   sign-in in the keyring gives up after 5 seconds: the window then says
   that the keyring does not answer, with Try again, instead of staying

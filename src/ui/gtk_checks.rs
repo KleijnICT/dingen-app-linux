@@ -15,6 +15,7 @@ fn gtk_checks() {
     a11y::tests::finds_controls_without_a_name();
     drag_marks_cleared();
     long_checklist_items_wrap();
+    long_page_titles_wrap();
     selection_bar_folds_in_order();
     keyring_page_says_so_and_tries_again();
 }
@@ -67,6 +68,32 @@ fn long_checklist_items_wrap() {
     let (_, view) = panel::item_field("edit:item:c", "", "New item", None);
     view.buffer().set_text("two\nlines");
     assert_eq!(panel::item_text(&view), "two lines");
+}
+
+/// A project or area title of some 120 characters wraps onto more lines
+/// rather than being cut off, next to the head's controls in a narrow
+/// window too; a pasted line break is a space.
+fn long_page_titles_wrap() {
+    let long = "Renovate the upstairs bathroom with new tiles, a walk-in shower, a heated towel rail and better light";
+    let (field, view) = pages::title_field("edit:project-title", long, "Title", |_| {});
+    let (short, _) = pages::title_field("edit:project-title", "Garden", "Title", |_| {});
+    let (min_width, _, _, _) = field.measure(gtk::Orientation::Horizontal, -1);
+    assert!(min_width < 60, "asks for {min_width}px");
+    let one_line = short.measure(gtk::Orientation::Vertical, 300).0;
+    assert!(
+        field.measure(gtk::Orientation::Vertical, 300).0 >= 3 * one_line,
+        "wraps at 300px"
+    );
+    // In a head with its controls, the title keeps the room it needs.
+    let head = row_box(10);
+    head.append(&gtk::Button::with_label("o"));
+    head.append(&field);
+    head.append(&gtk::MenuButton::new());
+    let (head_width, _, _, _) = head.measure(gtk::Orientation::Horizontal, -1);
+    assert!(head_width < 200, "the head asks for {head_width}px");
+    assert!(head.measure(gtk::Orientation::Vertical, 360).0 >= 2 * one_line);
+    view.buffer().set_text("Two\nlines");
+    assert_eq!(panel::item_text(&view), "Two lines");
 }
 
 /// After a drag, however it ended, no row is dimmed and no place is marked.
