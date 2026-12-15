@@ -90,6 +90,7 @@ start hang, as a locked keyring waiting for its prompt does.
 | `title-long-signin.txt`, then `title-long.txt` | `demo`, with `DINGEN_PAGE="Q4 VAT return" DINGEN_THEN=dev/screen/runs/title-long.txt` | The first start adds two agents with access to everything; the second gives Sam's project a title of some 120 characters: it wraps over three lines (four at 560px wide), the five members' badges sit under it as three avatars and "+2" |
 | `new-task-panel.txt` | `plain` | New task from the toolbar: Notes, When and List open, the rest in the Add row; OK closes the panel and leaves one task in the Inbox (the driver's click emits `clicked`, so it does not press the button the way a pointer does) |
 | `title-long-signin.txt`, then `sidebar-long.txt` | `demo`, with `DINGEN_PAGE=Clients DINGEN_THEN=dev/screen/runs/sidebar-long.txt` | An area renamed to some 110 characters: in the sidebar one line ending in "…" before the fold button, the sidebar as wide as before; `tips:nav-item` prints the rows' tooltips (the whole names of projects and areas) |
+| `group-headings.txt` | `demo` | Today "By project" and Anytime: area headings with their icon in their colour, project headings with their progress ring (spec/entities.md §10.1) |
 | `request-off.txt` | `mail light` | No link when the server takes no requests |
 | `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
 

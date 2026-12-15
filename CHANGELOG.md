@@ -8,6 +8,10 @@ last number counts this app's own fixes.
 
 ### Changed
 
+- In a list grouped by project (Today "By project", Anytime, Someday), an
+  area's heading shows its own icon in its own colour and a project's its
+  progress ring in its area's colour (dotted for Someday), as in the
+  sidebar; the heading still opens the place.
 - A new task made in the panel (New task, not the quick entry) shows Notes,
   When and List open, to fill in at once; the other fields stay in the Add
   row (as on the web).

@@ -1,0 +1,15 @@
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:4000
+click:#toolbar:view
+wait:500
+click:#view:grouped
+wait:1000
+windowshot:group-headings-today
+click:Anytime
+wait:1500
+windowshot:group-headings-anytime
+quit
