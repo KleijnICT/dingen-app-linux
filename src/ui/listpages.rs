@@ -237,7 +237,7 @@ impl Ui {
                         }),
                         Container::Area(id) => Some(MoveTarget::Area { area_id: id.clone() }),
                     };
-                    let heading = self.container_heading(account, &container);
+                    let heading = self.container_heading(account, containers, &container);
                     let rows = self.group(
                         account,
                         containers,
@@ -290,28 +290,51 @@ impl Ui {
 
     /// A project's or area's name over its tasks, as a link to its page;
     /// nothing for the tasks without either.
-    fn container_heading(self: &Rc<Self>, account: &Account, container: &Container) -> Option<gtk::Box> {
-        let (title, page) = match container {
+    /// The heading of a project's or area's tasks in a list grouped by
+    /// project (spec/entities.md §10.1): a project's progress ring in the
+    /// accent colour (dotted for Someday), an area's own icon in its own
+    /// colour, as in the sidebar, then the name; it opens the place.
+    fn container_heading(
+        self: &Rc<Self>,
+        account: &Account,
+        containers: &Containers,
+        container: &Container,
+    ) -> Option<gtk::Box> {
+        let palette = self.palette();
+        let (title, image, page): (String, gtk::Widget, Page) = match container {
             Container::None => return None,
-            Container::Project(id) => (
-                title_or(
-                    account.project(id).map(|p| p.title.as_str()).unwrap_or(""),
-                    "New project",
-                ),
-                Page::Project(id.clone()),
-            ),
-            Container::Area(id) => (
-                title_or(
-                    account.area(id).map(|a| a.title.as_str()).unwrap_or(""),
-                    "New area",
-                ),
-                Page::Area(id.clone()),
-            ),
+            Container::Project(id) => {
+                let project = account.project(id);
+                let progress = containers.progress_by_project.get(id).copied().unwrap_or(0.0);
+                let someday = project.is_some_and(|p| p.when == When::Someday);
+                let pie = progress_pie(progress, palette.get("accent"), someday);
+                pie.set_content_width(16);
+                pie.set_content_height(16);
+                (
+                    title_or(project.map(|p| p.title.as_str()).unwrap_or(""), "New project"),
+                    pie.upcast(),
+                    Page::Project(id.clone()),
+                )
+            }
+            Container::Area(id) => {
+                let area = account.area(id);
+                let color = palette.area(area.and_then(|a| a.color.as_deref())).to_string();
+                (
+                    title_or(area.map(|a| a.title.as_str()).unwrap_or(""), "New area"),
+                    area_icon(area.and_then(|a| a.icon.as_deref()), &color, 16).upcast(),
+                    Page::Area(id.clone()),
+                )
+            }
         };
         let heading = row_box(8);
         heading.add_css_class("section-heading");
         heading.add_css_class("rule");
-        let link = gtk::Button::with_label(&title);
+        let content = row_box(6);
+        image.set_valign(gtk::Align::Center);
+        content.append(&image);
+        content.append(&label(&title, &[]));
+        let link = gtk::Button::new();
+        link.set_child(Some(&content));
         link.add_css_class("group-link");
         link.set_halign(gtk::Align::Start);
         let ui = self.clone();
@@ -450,7 +473,7 @@ impl Ui {
                 }),
                 Container::Area(id) => Some(MoveTarget::Area { area_id: id.clone() }),
             };
-            let sub = self.container_heading(account, &container);
+            let sub = self.container_heading(account, containers, &container);
             if let Some(sub) = &sub {
                 sub.remove_css_class("rule");
                 sub.add_css_class("subgroup");
