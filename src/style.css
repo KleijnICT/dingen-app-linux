@@ -100,6 +100,7 @@ button.nav-item.active {
   box-shadow: 0 1px 2px alpha(black, 0.25);
 }
 button.nav-item.project { padding-left: 22px; }
+button.nav-item.foldable:not(.rail-item) { padding-right: 36px; }
 .nav-count {
   font-size: 13px;
   font-weight: 400;

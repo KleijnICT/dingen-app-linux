@@ -1,0 +1,10 @@
+wait:3000
+focus:#edit:area-title
+fill:#edit:area-title=Clients, partners and every agency we work with on websites, apps, onboarding and the yearly maintenance
+blur
+wait:1500
+click:Collapse
+wait:800
+tips:nav-item
+windowshot:sidebar-long
+quit

@@ -65,6 +65,10 @@ impl Ui {
             button.add_css_class("rail-item");
             a11y::tip(&button, Some(title));
             content.set_halign(gtk::Align::Center);
+        } else if matches!(page, Page::Project(_) | Page::Area(_)) && !title.is_empty() {
+            // A long title is cut off with an ellipsis (the sidebar keeps
+            // its width); the whole title shows on hover.
+            button.set_tooltip_text(Some(title));
         }
         let name = match &page {
             Page::Project(id) => format!("nav:project:{id}"),
@@ -217,7 +221,7 @@ impl Ui {
             let image = area_icon(area.icon.as_deref(), &color, 18);
             let projects = containers.projects_by_area.get(id).cloned().unwrap_or_default();
             let row = gtk::Overlay::new();
-            row.set_child(Some(&self.nav_item(
+            let item = self.nav_item(
                 Page::Area(id.clone()),
                 &image,
                 &title_or(&area.title, "New area"),
@@ -226,7 +230,13 @@ impl Ui {
                 page == Page::Area(id.clone()),
                 Some(Spot::Area(id.clone())),
                 Some(format!("area:{id}")),
-            )));
+            );
+            if !projects.is_empty() {
+                // Room for the fold button laid over the row's end, so a
+                // long title ends in its ellipsis before it.
+                item.add_css_class("foldable");
+            }
+            row.set_child(Some(&item));
             let closed = collapsed.contains(id);
             if !projects.is_empty() {
                 let chevron = icon_button(
