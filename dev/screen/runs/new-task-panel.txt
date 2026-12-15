@@ -1,0 +1,17 @@
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+click:#toolbar:new-task
+wait:1000
+type:Buy stamps
+wait:500
+windowshot:new-task-panel
+click:#panel:ok
+wait:1000
+windowshot:new-task-closed
+quit

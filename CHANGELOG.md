@@ -6,8 +6,19 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+### Changed
+
+- A new task made in the panel (New task, not the quick entry) shows Notes,
+  When and List open, to fill in at once; the other fields stay in the Add
+  row (as on the web).
+
 ### Fixed
 
+- OK and Close in the task panel close it at the first click, also right
+  after typing a title. The press took the focus from the title, which
+  saved it and drew the panel again before the click landed, so the panel
+  stayed open with the title in it. The Add row's buttons had the same
+  problem.
 - A long project or area title is no longer cut off. It wraps onto more
   lines, in a narrow window too, and the members' badges have a line of
   their own under it: three, then "+N" for the rest (as on the web).
