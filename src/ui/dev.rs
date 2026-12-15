@@ -421,6 +421,17 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
                 .collect();
             eprintln!("dev: labels {rest} {texts:?}");
         }
+        "tips" => {
+            // The tooltips of every shown widget with this style class.
+            let mut all = vec![];
+            descendants(window.upcast_ref(), &mut all);
+            let tips: Vec<String> = all
+                .iter()
+                .filter(|w| w.is_mapped() && w.has_css_class(rest))
+                .filter_map(|w| w.tooltip_text().map(|t| t.to_string()))
+                .collect();
+            eprintln!("dev: tips {rest} {tips:?}");
+        }
         "print" => {
             let widget = named(rest)?;
             let text = widget

@@ -14,6 +14,9 @@ last number counts this app's own fixes.
 
 ### Fixed
 
+- A long project or area name in the sidebar shows whole on hover; the
+  row keeps one line with an ellipsis, and the sidebar its width. An area's
+  fold button no longer covers the end of its name.
 - OK and Close in the task panel close it at the first click, also right
   after typing a title. The press took the focus from the title, which
   saved it and drew the panel again before the click landed, so the panel
