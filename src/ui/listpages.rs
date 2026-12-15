@@ -291,9 +291,9 @@ impl Ui {
     /// A project's or area's name over its tasks, as a link to its page;
     /// nothing for the tasks without either.
     /// The heading of a project's or area's tasks in a list grouped by
-    /// project (spec/entities.md §10.1): a project's progress ring in the
-    /// accent colour (dotted for Someday), an area's own icon in its own
-    /// colour, as in the sidebar, then the name; it opens the place.
+    /// project (spec/entities.md §10.1): a project's progress ring as in the
+    /// sidebar (its area's colour, else the accent; dotted for Someday), an
+    /// area's own icon in its own colour, then the name; it opens the place.
     fn container_heading(
         self: &Rc<Self>,
         account: &Account,
@@ -307,7 +307,14 @@ impl Ui {
                 let project = account.project(id);
                 let progress = containers.progress_by_project.get(id).copied().unwrap_or(0.0);
                 let someday = project.is_some_and(|p| p.when == When::Someday);
-                let pie = progress_pie(progress, palette.get("accent"), someday);
+                // The colour of its area, as in the sidebar; else the accent.
+                let color = project
+                    .and_then(|p| p.area_id.as_deref())
+                    .and_then(|a| account.area(a))
+                    .and_then(|a| a.color.as_deref())
+                    .map(|c| palette.area(Some(c)).to_string())
+                    .unwrap_or_else(|| palette.get("accent").to_string());
+                let pie = progress_pie(progress, &color, someday);
                 pie.set_content_width(16);
                 pie.set_content_height(16);
                 (
