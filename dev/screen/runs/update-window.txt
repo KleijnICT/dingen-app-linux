@@ -1,0 +1,18 @@
+// dev/update-test.sh <work> window: the new program is installed at 18 s.
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+click:#toolbar:new-task
+wait:1000
+type:Typed before the restart
+wait:500
+windowshot:before-update
+wait:9000
+windowshot:update-banner
+click:Restart
+wait:10000

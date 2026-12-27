@@ -38,6 +38,7 @@ mod members;
 mod notify;
 mod pages;
 mod panel;
+mod restart;
 mod review;
 mod rows;
 mod selection_bar;
@@ -159,6 +160,9 @@ struct Ui {
     drop_mark: RefCell<Option<(gtk::Widget, &'static str)>>,
     /// Reminders are sent up to this moment (`YYYY-MM-DD HH:MM`, local).
     reminded_until: RefCell<String>,
+    /// A newer Dingen on disk (restart.rs), and the banner that says so.
+    update: RefCell<restart::Update>,
+    update_banner: adw::Banner,
     /// Open sheets; while there are any, drawing waits (`dirty`).
     sheets_open: Cell<u32>,
     dirty: Cell<bool>,
@@ -881,12 +885,21 @@ pub fn build(app: &adw::Application, show: bool) {
     stack.add_named(&keyring_page, Some("keyring"));
     stack.add_named(&main, Some("main"));
 
+    // Above everything: a newer version is installed (restart.rs).
+    let update_banner = adw::Banner::new(tr("A new version of Dingen is installed."));
+    update_banner.set_button_label(Some(tr("Restart")));
+    update_banner.set_widget_name("update-banner");
+    let window_body = column(0);
+    window_body.append(&update_banner);
+    window_body.append(&stack);
+    stack.set_vexpand(true);
+
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("Dingen")
         .default_width(1180)
         .default_height(780)
-        .content(&stack)
+        .content(&window_body)
         .build();
     window.add_css_class("dingen");
     window.set_size_request(720, 480);
@@ -954,6 +967,8 @@ pub fn build(app: &adw::Application, show: bool) {
         drop_spots: RefCell::new(vec![]),
         drop_mark: RefCell::new(None),
         reminded_until: RefCell::new(String::new()),
+        update: RefCell::new(Default::default()),
+        update_banner: update_banner.clone(),
         sheets_open: Cell::new(0),
         dirty: Cell::new(false),
         asking_delete: Cell::new(false),
@@ -1009,6 +1024,7 @@ pub fn build(app: &adw::Application, show: bool) {
     ui.gap_target(clamp.upcast_ref());
 
     ui.start_reminders(app);
+    ui.watch_for_update();
 
     // Signing in.
     let handle = ui.clone();
@@ -1152,6 +1168,8 @@ pub fn build(app: &adw::Application, show: bool) {
     dev::run(&window);
     CURRENT.with(|c| *c.borrow_mut() = Rc::downgrade(&ui));
 }
+
+pub use restart::quit;
 
 thread_local! {
     /// The window's Ui, for the command line (`crate::cli`).
