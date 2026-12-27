@@ -404,31 +404,56 @@ impl Ui {
         view
     }
 
-    /// Saves the title as typed; returns it.
-    pub(super) fn commit_panel(&self) -> Option<String> {
+    /// The open task, its title and its notes as typed in the panel.
+    fn panel_typed(&self) -> Option<(String, String, Option<String>)> {
         let id = self.open_task.borrow().clone()?;
         let view = find_named(self.panel_body.upcast_ref(), "edit:title").and_downcast::<gtk::TextView>()?;
         let buffer = view.buffer();
         let (start, end) = buffer.bounds();
         // A title is one line.
         let typed = buffer.text(&start, &end, false).replace('\n', " ");
-        let current = self.account.borrow().task(&id).map(|t| t.title.clone());
-        if current.is_some_and(|c| c != typed) {
-            self.write(vec![edit::change_task(&id, json!({ "title": typed }))]);
+        let notes = find_named(self.panel_body.upcast_ref(), "edit:notes")
+            .and_downcast::<gtk::TextView>()
+            .map(|notes| {
+                let buffer = notes.buffer();
+                let (start, end) = buffer.bounds();
+                buffer.text(&start, &end, false).to_string()
+            });
+        Some((id, typed, notes))
+    }
+
+    /// The edits that saving the panel would write.
+    fn panel_edits(&self) -> (Option<String>, Vec<Op>) {
+        let Some((id, typed, notes)) = self.panel_typed() else {
+            return (None, Vec::new());
+        };
+        let account = self.account.borrow();
+        let task = account.task(&id);
+        let mut ops = Vec::new();
+        if task.is_some_and(|t| t.title != typed) {
+            ops.push(edit::change_task(&id, json!({ "title": typed })));
         }
         // The notes as typed, too.
-        if let Some(notes) =
-            find_named(self.panel_body.upcast_ref(), "edit:notes").and_downcast::<gtk::TextView>()
-        {
-            let buffer = notes.buffer();
-            let (start, end) = buffer.bounds();
-            let text = buffer.text(&start, &end, false).to_string();
-            let saved = self.account.borrow().task(&id).map(|t| t.notes.clone());
-            if saved.is_some_and(|s| s != text) {
-                self.write(vec![edit::change_task(&id, json!({ "notes": text }))]);
+        if let Some(text) = notes {
+            if task.is_some_and(|t| t.notes != text) {
+                ops.push(edit::change_task(&id, json!({ "notes": text })));
             }
         }
-        Some(typed)
+        (Some(typed), ops)
+    }
+
+    /// Something typed in the panel that is not saved yet.
+    pub(super) fn panel_unsaved(&self) -> bool {
+        !self.panel_edits().1.is_empty()
+    }
+
+    /// Saves the title as typed; returns it.
+    pub(super) fn commit_panel(&self) -> Option<String> {
+        let (typed, ops) = self.panel_edits();
+        for op in ops {
+            self.write(vec![op]);
+        }
+        typed
     }
 
     fn panel_crumb_for(self: &Rc<Self>, account: &Account, task: &Task) {

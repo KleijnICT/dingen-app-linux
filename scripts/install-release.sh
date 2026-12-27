@@ -45,3 +45,8 @@ case ":$PATH:" in
   *) echo "Note: $bin is not on your PATH; the app launcher finds Dingen anyway." ;;
 esac
 echo "$("$bin/dingen" --version) is installed. Start it from the app launcher, or run: dingen"
+# A Dingen of this user that still runs is the old version: from 1.0.0 it
+# sees the new one and restarts itself; this script stops nothing.
+if command -v pgrep >/dev/null 2>&1 && pgrep -u "$(id -u)" -x dingen >/dev/null 2>&1; then
+  echo "Dingen is still running the old version: it restarts itself, or quit it (Ctrl+Q) and start it again."
+fi

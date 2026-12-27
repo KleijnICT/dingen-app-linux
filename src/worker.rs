@@ -70,6 +70,9 @@ pub enum Command {
         undo: Option<Undoable>,
     },
     SignOut,
+    /// Answered once every command before it is done: what was written is in
+    /// the replica (before a restart).
+    Flush(std::sync::mpsc::Sender<()>),
     /// A call to an endpoint besides sync (api.md), answered with `Event::Rest`.
     Rest {
         id: u64,
@@ -582,6 +585,9 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                 Command::Network(online) => worker.network(online),
                 Command::Write { ops, today, undo } => worker.write(ops, today, undo),
                 Command::SignOut => worker.sign_out(),
+                Command::Flush(done) => {
+                    let _ = done.send(());
+                }
                 Command::Rest { id, call } => worker.rest(id, call),
             }
         }

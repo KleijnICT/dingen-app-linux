@@ -22,6 +22,7 @@ mod sync_timing;
 mod theme;
 mod ui;
 mod undo;
+mod update;
 mod worker;
 
 use gtk::prelude::*;
@@ -48,6 +49,8 @@ fn main() -> glib::ExitCode {
         println!("Dingen {}", env!("CARGO_PKG_VERSION"));
         return glib::ExitCode::SUCCESS;
     }
+    // Restarted after an update: the old Dingen first lets go (update.rs).
+    update::wait_for_predecessor();
     let app = adw::Application::builder()
         .application_id(app_id())
         .flags(gio::ApplicationFlags::HANDLES_OPEN | gio::ApplicationFlags::HANDLES_COMMAND_LINE)
@@ -122,7 +125,7 @@ fn main() -> glib::ExitCode {
     });
     let quit = gio::SimpleAction::new("quit", None);
     let handle = app.clone();
-    quit.connect_activate(move |_, _| handle.quit());
+    quit.connect_activate(move |_, _| ui::quit(&handle));
     app.add_action(&quit);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
     app.set_accels_for_action("win.sync", &["<Control>r", "F5"]);

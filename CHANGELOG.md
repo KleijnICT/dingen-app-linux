@@ -6,6 +6,17 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+### Added
+
+- A new version installed while Dingen runs is noticed (the program on
+  disk is another file than the one running): the window shows "A new
+  version of Dingen is installed." with Restart, which saves what is open,
+  starts the new version and ends the old one. Running only in the
+  background, Dingen restarts itself quietly, again in the background,
+  when nothing typed is unsaved; reminders neither repeat nor go missing.
+  `install.sh` says so when an old Dingen still runs; it stops nothing
+  itself.
+
 ### Changed
 
 - In a list grouped by project (Today "By project", Anytime, Someday), an
@@ -18,6 +29,8 @@ last number counts this app's own fixes.
 
 ### Fixed
 
+- Quit (`Ctrl+Q`) saves what is typed in the task panel first, and waits
+  until it is written to this device's copy.
 - A long project or area name in the sidebar shows whole on hover; the
   row keeps one line with an ellipsis, and the sidebar its width. An area's
   fold button no longer covers the end of its name.

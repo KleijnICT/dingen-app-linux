@@ -122,8 +122,9 @@ tar xzf dingen-*-x86_64-linux.tar.gz
 dingen-*-x86_64-linux/install.sh
 ```
 
-Then restart Dingen if it runs (Quit from its menu, or `Ctrl+Q`, and start
-it again). Installing a release archive or `dingen-bin` later replaces it.
+A Dingen that is running sees the new program and offers to restart (see
+"In the background"). Installing a release archive or `dingen-bin` later
+replaces it.
 
 ## Building
 
@@ -228,7 +229,18 @@ Closing the window keeps Dingen running: it syncs every minute and sends
 reminders. It also starts when you sign in to the desktop, without its
 window (an XDG autostart entry, `dingen --background`). Both can be switched
 off in Settings → General. Opening Dingen again brings the window back;
-`Ctrl+Q` quits.
+`Ctrl+Q` quits, after saving what is open in the task panel.
+
+A new version installed while Dingen runs (with `install.sh`, `makepkg -si`
+or pacman) is not yet the one that runs. Dingen notices it within a minute,
+or when its window shows: the window gets a bar "A new version of Dingen is
+installed." with Restart, which saves what is open and starts the new
+version. Running only in the background, Dingen restarts itself quietly,
+again in the background, unless something typed in the task panel is not
+saved yet. Reminders carry on from where the old one stopped, so none comes
+twice or goes missing. Versions before 1.0.0 do not do this yet: quit them
+with `Ctrl+Q` and start Dingen again; `install.sh` says so when one still
+runs.
 
 ## Links
 

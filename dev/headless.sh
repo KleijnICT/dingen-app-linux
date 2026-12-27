@@ -87,6 +87,18 @@ if [ -n "${DINGEN_NET:-}" ]; then
   WORK="$work" sh "$DINGEN_NET" >"$work/net.log" 2>&1 &
   pids+=($!)
 fi
+# DINGEN_BESIDE=<script>: another script beside the app (WORK set), such as
+# dev/screen/update-beside.sh, which installs a new program while it runs.
+if [ -n "${DINGEN_BESIDE:-}" ]; then
+  WORK="$work" sh "$DINGEN_BESIDE" >"$work/beside.log" 2>&1 &
+  pids+=($!)
+fi
+# DINGEN_PROGRAM=<file>: start that program instead of the debug build (a
+# copy that a test replaces). A program that restarts itself leaves its
+# successor's process id in <work>/successor.pid; the session (its D-Bus)
+# lasts until that one ends too.
+program=${DINGEN_PROGRAM:-$repo/target/debug/dingen}
+rm -f "$work/successor.pid"
 # launch <run file> <log>: the app with that DINGEN_DO script.
 launch() {
   env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS -u HYPRLAND_INSTANCE_SIGNATURE \
@@ -95,7 +107,8 @@ launch() {
     HOME="$home" PATH="$repo/dev/screen/bin:$PATH" SECRET_STORE="$home/secrets" \
     XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_STATE_HOME="$home/state" \
     DINGEN_APP_ID=app.dingen.client.test DINGEN_SHOTS="$work/shots" DINGEN_DO="$(cat "$1")" \
-    timeout 120 dbus-run-session -- "$repo/target/debug/dingen" >"$2" 2>&1 || true
+    timeout 120 dbus-run-session -- sh -c '"$1"; [ "$3" = wait ] || exit 0; sleep 1; while [ -f "$2" ] && kill -0 "$(cat "$2")" 2>/dev/null; do sleep 0.2; done' \
+      sh "$program" "$work/successor.pid" "${DINGEN_PROGRAM:+wait}" >"$2" 2>&1 || true
   grep "^dev: " "$2" || true
 }
 launch "$run_file" "$work/app.log"

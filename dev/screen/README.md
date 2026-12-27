@@ -91,6 +91,7 @@ start hang, as a locked keyring waiting for its prompt does.
 | `new-task-panel.txt` | `plain` | New task from the toolbar: Notes, When and List open, the rest in the Add row; OK closes the panel and leaves one task in the Inbox (the driver's click emits `clicked`, so it does not press the button the way a pointer does) |
 | `title-long-signin.txt`, then `sidebar-long.txt` | `demo`, with `DINGEN_PAGE=Clients DINGEN_THEN=dev/screen/runs/sidebar-long.txt` | An area renamed to some 110 characters: in the sidebar one line ending in "…" before the fold button, the sidebar as wide as before; `tips:nav-item` prints the rows' tooltips (the whole names of projects and areas) |
 | `group-headings.txt` | `demo` | Today "By project" and Anytime: area headings with their icon in their colour, project headings with their progress ring (spec/entities.md §10.1) |
+| `update-window.txt`, `update-background.txt` | through `dev/update-test.sh <work> window\|background` | A new program installed while Dingen runs (from a copy in `<work>/bin`): the banner with Restart, which saves the title typed in the panel and starts the new program with its window; with the window closed, the quiet restart with `--background`. `<work>/successor.log` shows how the new program was started |
 | `request-off.txt` | `mail light` | No link when the server takes no requests |
 | `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
 

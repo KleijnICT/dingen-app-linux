@@ -1,0 +1,17 @@
+// dev/update-test.sh <work> background: the window closed (Dingen keeps
+// running), then the new program is installed at 18 s.
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:1500
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:3500
+click:#toolbar:new-task
+wait:1000
+type:Saved before closing
+click:#panel:ok
+wait:1000
+close
+wait:20000

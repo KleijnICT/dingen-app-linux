@@ -1,0 +1,8 @@
+// The new program after the restart (dev/update-test.sh).
+wait:2500
+windowshot:after-restart
+click:Inbox
+wait:1000
+labels:task-title
+windowshot:after-restart-inbox
+quit

@@ -1,0 +1,3 @@
+// The new program after the quiet restart (dev/update-test.sh): no window.
+wait:3000
+quit
