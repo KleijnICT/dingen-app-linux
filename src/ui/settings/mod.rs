@@ -14,6 +14,10 @@ mod general;
 mod tags;
 
 /// The tabs, in the web app's order: id, label, icon, administrators only.
+/// The tabs a local profile does not show: they need a server
+/// (spec/standalone.md §3).
+const SERVER_TABS: [&str; 4] = ["account", "agents", "calendars", "admin"];
+
 const TABS: [(&str, &str, &str, bool); 8] = [
     ("general", "General", "settings", false),
     ("account", "Account", "user-round", false),
@@ -161,12 +165,16 @@ impl Ui {
             })
         };
         let palette = self.palette();
+        let local = self.is_local();
         let fill_tabs = {
             let (tabs, show, palette) = (tabs.clone(), show.clone(), palette.clone());
             move |admin: bool| {
                 clear(&tabs);
                 for (id, name, image, admin_only) in TABS {
                     if admin_only && !admin {
+                        continue;
+                    }
+                    if local && SERVER_TABS.contains(&id) {
                         continue;
                     }
                     let content = row_box(10);

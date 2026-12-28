@@ -193,6 +193,10 @@ impl Ui {
         projects: &views::ProjectLists,
     ) {
         self.page_title(tr("Logbook"));
+        // Without a server there is no activity to ask for: only what was done.
+        if self.is_local() {
+            return self.render_logbook(account, containers, today, lists, projects);
+        }
         let kind = self.activity_kind.borrow().clone();
         let chips = chip_row();
         chips.add_css_class("activity-filters");

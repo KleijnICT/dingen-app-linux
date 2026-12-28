@@ -667,20 +667,13 @@ impl Ui {
         let members = MenuItem::panel("Members", "user-round", move |_| {
             ui.members_panel("project", &pid)
         });
-        self.more_menu(
-            "Project actions",
-            "project-menu",
-            vec![
-                toggle,
-                when,
-                deadline,
-                review_every,
-                tags,
-                move_to,
-                members,
-                delete,
-            ],
-        )
+        let mut items = vec![toggle, when, deadline, review_every, tags, move_to];
+        // Members need a server (spec/standalone.md §3).
+        if !self.is_local() {
+            items.push(members);
+        }
+        items.push(delete);
+        self.more_menu("Project actions", "project-menu", items)
     }
 
     /// Where a project can go: no area, or one of the areas.
@@ -752,31 +745,38 @@ impl Ui {
         }
         head.append(&title);
         let (ui, aid) = (self.clone(), id.clone());
-        head.append(&self.more_menu(
-            "Area actions",
-            "area-menu",
-            vec![
-                {
-                    let (ui, aid) = (self.clone(), id.clone());
-                    MenuItem::panel("Review every…", "refresh-cw", move |_| {
-                        ui.review_every_panel("area", &aid)
-                    })
-                },
-                {
-                    let (ui, aid) = (self.clone(), id.clone());
-                    MenuItem::panel("Members", "user-round", move |_| ui.members_panel("area", &aid))
-                },
-                MenuItem::danger(
-                    "Delete area",
-                    "Delete this area with all its projects and tasks?",
-                    None,
-                    move || {
-                        ui.write(vec![Op::Act(Action::DeleteArea { area_id: aid.clone() })]);
-                        ui.go(Page::Today);
-                    },
-                ),
-            ],
-        ));
+        let local = self.is_local();
+        head.append(
+            &self.more_menu(
+                "Area actions",
+                "area-menu",
+                [
+                    Some({
+                        let (ui, aid) = (self.clone(), id.clone());
+                        MenuItem::panel("Review every…", "refresh-cw", move |_| {
+                            ui.review_every_panel("area", &aid)
+                        })
+                    }),
+                    // Members need a server (spec/standalone.md §3).
+                    (!local).then(|| {
+                        let (ui, aid) = (self.clone(), id.clone());
+                        MenuItem::panel("Members", "user-round", move |_| ui.members_panel("area", &aid))
+                    }),
+                    Some(MenuItem::danger(
+                        "Delete area",
+                        "Delete this area with all its projects and tasks?",
+                        None,
+                        move || {
+                            ui.write(vec![Op::Act(Action::DeleteArea { area_id: aid.clone() })]);
+                            ui.go(Page::Today);
+                        },
+                    )),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+            ),
+        );
         top_align(&head);
         self.content.append(&head);
         if let Some(avatars) = self.member_avatars("area", &id) {

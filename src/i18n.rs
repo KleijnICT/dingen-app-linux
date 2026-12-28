@@ -417,6 +417,10 @@ const NL: &[(&str, &str)] = &[
     ("Restart", "Herstarten"),
     ("No server", "Geen server"),
     ("Use without a server", "Gebruik zonder server"),
+    (
+        "Your tasks are kept only on this device; nothing is backed up elsewhere. You can export them yourself in Settings > Data.",
+        "Je taken staan alleen op dit apparaat; er wordt nergens anders een back-up van gemaakt. Je kunt ze zelf exporteren via Instellingen > Gegevens.",
+    ),
     ("Starting without a server failed.", "Starten zonder server is mislukt."),
     ("Keep running when the window is closed", "Blijf draaien als het venster dicht is"),
     ("Start when you sign in to the desktop", "Start bij het inloggen op de computer"),

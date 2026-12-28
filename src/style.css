@@ -48,6 +48,8 @@ window.dingen {
   background: @dg_ok;
 }
 .status-dot.syncing { background: @dg_accent; }
+/* A local profile: nothing to sync, so neither good nor bad. */
+.status-dot.local { background: @dg_muted; }
 .status-dot.offline,
 .status-dot.outdated { background: @dg_red; }
 .app-version {

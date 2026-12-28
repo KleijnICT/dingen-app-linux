@@ -1,0 +1,29 @@
+// A local profile (spec/standalone.md §3-4): the one-time no-backup notice,
+// no server tabs in Settings, Data exports the replica itself, no import,
+// and Logbook without the server's activity filters. Run with
+// DINGEN_EXPORT_FILE=<file> (the save dialog's answer).
+wait:1500
+click:#signin:local
+wait:2500
+print:#sync:status
+windowshot:standalone-notice
+click:#toolbar:new-task
+wait:1000
+type:Exported task
+click:#panel:ok
+wait:1000
+action:win.settings
+wait:800
+names:settings:
+click:#settings:data
+wait:800
+names:data:
+click:#data:export
+wait:2000
+windowshot:standalone-export
+click:#settings:close
+wait:500
+click:Logbook
+wait:800
+names:activity:
+quit

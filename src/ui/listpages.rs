@@ -12,6 +12,10 @@ use crate::lists::{self, Container};
 use dingen_core::actions::MoveTarget;
 use dingen_core::views::{ProjectLists, TaskLists};
 
+/// The day a local profile last said OK to "New in Today", kept on this
+/// device (an account keeps it on the server as `todaySeenOn`).
+const LOCAL_TODAY_SEEN: &str = "localTodaySeenOn";
+
 /// A chip of the filter sheet: its text, whether it is on, what it does.
 type Choice = (String, bool, Rc<dyn Fn()>);
 
@@ -505,12 +509,17 @@ impl Ui {
     /// "New in Today": the tasks that arrived by themselves since the user
     /// last said OK (`todaySeenOn`, on every device), with a dot each and a
     /// banner; which ones is the core's rule (`today::new_in_today`).
+    /// A local profile keeps that day on this device (spec/standalone.md §2.2).
     fn new_in_today(self: &Rc<Self>, today: &str, tasks: &[&Task]) {
-        let seen = self
-            .me
-            .borrow()
-            .as_ref()
-            .and_then(|me| me["user"]["todaySeenOn"].as_str().map(str::to_string));
+        let local = self.is_local();
+        let seen = if local {
+            prefs::get_str(LOCAL_TODAY_SEEN)
+        } else {
+            self.me
+                .borrow()
+                .as_ref()
+                .and_then(|me| me["user"]["todaySeenOn"].as_str().map(str::to_string))
+        };
         let set = self.when_set.borrow();
         let set_on: HashMap<String, Option<String>> = tasks
             .iter()
@@ -527,7 +536,7 @@ impl Ui {
         let owned: Vec<Task> = tasks.iter().map(|t| (*t).clone()).collect();
         let fresh = dingen_core::today::new_in_today(&owned, &set_on, today, seen.as_deref());
         *self.fresh.borrow_mut() = fresh.iter().cloned().collect();
-        if fresh.is_empty() || self.me.borrow().is_none() {
+        if fresh.is_empty() || (!local && self.me.borrow().is_none()) {
             return;
         }
         let banner = row_box(10);
@@ -548,6 +557,11 @@ impl Ui {
         ok.set_widget_name("today-new:ok");
         let (ui, day) = (self.clone(), today.to_string());
         ok.connect_clicked(move |_| {
+            if ui.is_local() {
+                prefs::set(LOCAL_TODAY_SEEN, serde_json::json!(day));
+                ui.render();
+                return;
+            }
             // Shown at once; the account remembers it for every device.
             if let Some(me) = ui.me.borrow_mut().as_mut() {
                 me["user"]["todaySeenOn"] = serde_json::json!(day);

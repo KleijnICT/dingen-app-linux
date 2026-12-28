@@ -81,10 +81,23 @@ pub enum Command {
         id: u64,
         call: RestCall,
     },
+    /// Work on the replica itself (a local profile's export), answered
+    /// with `Event::Rest` as a call to the server is.
+    Local {
+        id: u64,
+        call: LocalCall,
+    },
 }
 
 /// A call to the server with the signed-in session, run on the worker.
+/// Shown once when a local profile is made: there is no back-up off this
+/// device, and exporting is by hand. A stand-in until spec/standalone.md
+/// gives the words; only here.
+const NO_BACKUP_NOTICE: &str = "Your tasks are kept only on this device; nothing is backed up elsewhere. You can export them yourself in Settings > Data.";
+
 pub type RestCall = Box<dyn FnOnce(&Api) -> Result<serde_json::Value, ApiError> + Send>;
+/// Work on the replica, run on the worker.
+pub type LocalCall = Box<dyn FnOnce(&Replica) -> Result<serde_json::Value, ApiError> + Send>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -282,7 +295,10 @@ impl Worker {
             Ok(replica) => {
                 self.replica = Some(replica);
                 session.save();
-                self.open_local(session, None);
+                // Once, at the choice: nothing is backed up by itself
+                // (Martien's decision; spec/standalone.md gives the words).
+                let notice = crate::i18n::tr(NO_BACKUP_NOTICE).to_string();
+                self.open_local(session, Some(notice));
             }
             Err(_) => self.ask_sign_in(Some("Starting without a server failed.")),
         }
@@ -635,6 +651,13 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                     let _ = done.send(());
                 }
                 Command::Rest { id, call } => worker.rest(id, call),
+                Command::Local { id, call } => {
+                    let result = match worker.replica.as_ref() {
+                        Some(replica) => call(replica),
+                        None => Err(ApiError::Unauthorized),
+                    };
+                    worker.send(Event::Rest { id, result });
+                }
             }
         }
     });

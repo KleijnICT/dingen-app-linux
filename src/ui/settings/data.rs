@@ -92,6 +92,10 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     button.connect_clicked(move |_| export_to_file(&ui2, &export_message));
     root.append(&export);
 
+    // Import into a local profile waits for its spec (standalone.md §4.2).
+    if ui.is_local() {
+        return root.upcast();
+    }
     let import = group(tr("Import"));
     import.append(&hint(tr(
         "Read an export file from Dingen. Items are matched by id: new ones are added and existing ones are merged, the most recent change wins. Importing the same file twice changes nothing.",
@@ -136,6 +140,33 @@ fn export_to_file(ui: &Rc<Ui>, message: &gtk::Label) {
 
 fn export_to(ui: &Rc<Ui>, message: &gtk::Label, path: PathBuf) {
     let (ui2, message2) = (ui.clone(), message.clone());
+    if ui.is_local() {
+        // Without a server the app writes the file itself (spec/standalone.md §4.1).
+        let shown = path.display().to_string();
+        message2.set_text(tr("Loading…"));
+        message2.set_visible(true);
+        let message3 = message2.clone();
+        ui2.local(
+            move |replica| {
+                let now = dingen_core::dates::instant_from_ms(dingen_core::hlc::wall_now());
+                Ok(match replica.export_local(env!("CARGO_PKG_VERSION"), &now) {
+                    Ok(file) => match std::fs::write(&path, file.to_text()) {
+                        Ok(()) => Value::Null,
+                        Err(e) => Value::String(e.to_string()),
+                    },
+                    Err(e) => Value::String(e.to_string()),
+                })
+            },
+            move |result| {
+                message3.set_text(&match result {
+                    Ok(Value::String(problem)) => problem,
+                    Ok(_) => tr("Saved as {file}.").replace("{file}", &shown),
+                    Err(e) => error_text(&e),
+                });
+            },
+        );
+        return;
+    }
     {
         let shown = path.display().to_string();
         message2.set_text(tr("Loading…"));

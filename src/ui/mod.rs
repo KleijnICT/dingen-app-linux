@@ -93,6 +93,8 @@ struct Ui {
     stack: gtk::Stack,
     sidebar_list: gtk::Box,
     status_dot: gtk::Box,
+    /// Sync now: hidden for a local profile, which has no server.
+    sync_button: gtk::Button,
     status_label: gtk::Label,
     status_row: gtk::Box,
     notice_row: gtk::Box,
@@ -256,10 +258,14 @@ impl Ui {
             Event::InvitationRequest { message } => self.signin.show_request(message),
             Event::SignedIn { session, notice } => {
                 self.signin.password.set_text("");
+                let local = session.local;
                 *self.session.borrow_mut() = Some(session);
-                self.start_calendar();
-                self.load_me();
-                self.load_members();
+                // A local profile has no server to ask (spec/standalone.md §3).
+                if !local {
+                    self.start_calendar();
+                    self.load_me();
+                    self.load_members();
+                }
                 *self.activity.borrow_mut() = Default::default();
                 *self.account.borrow_mut() = Account::default();
                 *self.page.borrow_mut() = Page::Today;
@@ -399,6 +405,7 @@ impl Ui {
             self.status_dot.remove_css_class(old);
         }
         self.status_dot.add_css_class(class);
+        self.sync_button.set_visible(!matches!(*status, Status::Local));
         self.status_label.set_text(&text);
         let tooltip = match &*status {
             Status::Outdated(message) => Some(message.as_str()),
@@ -633,6 +640,29 @@ impl Ui {
             id,
             call: Box::new(call),
         });
+    }
+
+    /// As [`Ui::rest`], on the replica itself rather than the server.
+    pub(super) fn local(
+        &self,
+        call: impl FnOnce(&dingen_core::replica::Replica) -> Result<serde_json::Value, dingen_core::api::ApiError>
+            + Send
+            + 'static,
+        answer: impl FnOnce(Result<serde_json::Value, dingen_core::api::ApiError>) + 'static,
+    ) {
+        let id = self.rest_next.get();
+        self.rest_next.set(id + 1);
+        self.rest_waiting.borrow_mut().insert(id, Box::new(answer));
+        self.send(Command::Local {
+            id,
+            call: Box::new(call),
+        });
+    }
+
+    /// A local profile: no server (spec/standalone.md §3); account, agents,
+    /// members, activity, calendars and administration are not shown.
+    pub(super) fn is_local(&self) -> bool {
+        self.session.borrow().as_ref().is_some_and(|s| s.local)
     }
 }
 
@@ -924,6 +954,7 @@ pub fn build(app: &adw::Application, show: bool) {
         stack,
         sidebar_list,
         status_dot,
+        sync_button: sync_button.clone(),
         status_label,
         status_row,
         notice_row,
@@ -1107,7 +1138,7 @@ pub fn build(app: &adw::Application, show: bool) {
     });
     let handle = ui.clone();
     window.connect_is_active_notify(move |window| {
-        if window.is_active() && handle.session.borrow().is_some() {
+        if window.is_active() && handle.session.borrow().is_some() && !handle.is_local() {
             handle.send(Command::Sync);
             handle.fetch_calendar(true);
             handle.load_me();
@@ -1210,6 +1241,7 @@ pub fn cli_today() -> Option<Result<serde_json::Value, &'static str>> {
         running: true,
         offline: matches!(*ui.status.borrow(), Status::Offline | Status::Outdated(_)),
         last_synced: ui.last_synced.borrow().clone(),
+        local: session.local,
     };
     Some(Ok(crate::cli::today_json(
         &account,
