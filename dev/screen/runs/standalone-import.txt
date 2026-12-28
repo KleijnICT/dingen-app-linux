@@ -1,0 +1,22 @@
+// Import into a local profile (spec/standalone.md §4.2): the file of
+// DINGEN_IMPORT_FILE is read into the replica and the counts are shown.
+wait:1500
+click:#signin:local
+wait:2500
+answer:ok
+action:win.settings
+wait:800
+click:#settings:data
+wait:800
+click:#data:choose
+wait:1500
+click:#data:import
+wait:2500
+labels:settings-hint
+windowshot:standalone-import-counts
+click:#settings:close
+wait:500
+click:Inbox
+wait:800
+labels:task-title
+quit

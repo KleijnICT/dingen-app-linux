@@ -1,0 +1,34 @@
+// Link to a server (spec/standalone.md §5): a local profile with a task
+// links to an empty account (plain server: test@example.com), so nothing is
+// asked; the app then is that account's, with the task, the local replica
+// gone and a safety copy written.
+wait:1500
+click:#signin:local
+wait:2500
+answer:ok
+click:#toolbar:new-task
+wait:1000
+type:Made without a server
+click:#panel:ok
+wait:1000
+action:win.settings
+wait:800
+click:#settings:account
+wait:500
+windowshot:standalone-no-server
+click:#settings:link
+wait:1000
+windowshot:standalone-link-form
+check:Self-hosted
+fill:#server=http://localhost:8183
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:6000
+print:#sync:status
+print:#notice:text
+click:Inbox
+wait:800
+labels:task-title
+windowshot:standalone-linked
+quit

@@ -25,6 +25,11 @@ pub fn get_bool(key: &str) -> bool {
     get(key).and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
+/// The day a local profile last said OK to "New in Today", kept on this
+/// device (spec/standalone.md §2.2; an account keeps it on the server as
+/// `todaySeenOn`). Linking sends it (§5.3, step 5).
+pub const LOCAL_TODAY_SEEN: &str = "localTodaySeenOn";
+
 pub fn get_str(key: &str) -> Option<String> {
     get(key).and_then(|v| v.as_str().map(str::to_string))
 }

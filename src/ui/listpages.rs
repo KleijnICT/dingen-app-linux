@@ -12,10 +12,6 @@ use crate::lists::{self, Container};
 use dingen_core::actions::MoveTarget;
 use dingen_core::views::{ProjectLists, TaskLists};
 
-/// The day a local profile last said OK to "New in Today", kept on this
-/// device (an account keeps it on the server as `todaySeenOn`).
-const LOCAL_TODAY_SEEN: &str = "localTodaySeenOn";
-
 /// A chip of the filter sheet: its text, whether it is on, what it does.
 type Choice = (String, bool, Rc<dyn Fn()>);
 
@@ -513,7 +509,7 @@ impl Ui {
     fn new_in_today(self: &Rc<Self>, today: &str, tasks: &[&Task]) {
         let local = self.is_local();
         let seen = if local {
-            prefs::get_str(LOCAL_TODAY_SEEN)
+            prefs::get_str(prefs::LOCAL_TODAY_SEEN)
         } else {
             self.me
                 .borrow()
@@ -558,7 +554,7 @@ impl Ui {
         let (ui, day) = (self.clone(), today.to_string());
         ok.connect_clicked(move |_| {
             if ui.is_local() {
-                prefs::set(LOCAL_TODAY_SEEN, serde_json::json!(day));
+                prefs::set(prefs::LOCAL_TODAY_SEEN, serde_json::json!(day));
                 ui.render();
                 return;
             }

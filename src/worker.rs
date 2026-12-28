@@ -21,6 +21,12 @@ pub enum Command {
     /// Use without a server: a new local profile, opened at once
     /// (spec/standalone.md §2.1).
     StartLocal,
+    /// Link this local profile: the next sign-in links (§5.1).
+    LinkBegin,
+    /// The window left the link's sign-in form.
+    LinkCancel,
+    /// The answer to "This account already has data" (§6).
+    LinkChoice(LinkChoice),
     SignIn {
         server: String,
         email: String,
@@ -73,6 +79,8 @@ pub enum Command {
         undo: Option<Undoable>,
     },
     SignOut,
+    /// Sign out and go on without a server with a copy (spec/standalone.md §7).
+    SignOutWithCopy,
     /// Answered once every command before it is done: what was written is in
     /// the replica (before a restart).
     Flush(std::sync::mpsc::Sender<()>),
@@ -90,14 +98,9 @@ pub enum Command {
 }
 
 /// A call to the server with the signed-in session, run on the worker.
-/// Shown once when a local profile is made: there is no back-up off this
-/// device, and exporting is by hand. A stand-in until spec/standalone.md
-/// gives the words; only here.
-const NO_BACKUP_NOTICE: &str = "Your tasks are kept only on this device; nothing is backed up elsewhere. You can export them yourself in Settings > Data.";
-
 pub type RestCall = Box<dyn FnOnce(&Api) -> Result<serde_json::Value, ApiError> + Send>;
 /// Work on the replica, run on the worker.
-pub type LocalCall = Box<dyn FnOnce(&Replica) -> Result<serde_json::Value, ApiError> + Send>;
+pub type LocalCall = Box<dyn FnOnce(&mut Replica) -> Result<serde_json::Value, ApiError> + Send>;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Status {
@@ -110,7 +113,25 @@ pub enum Status {
     Local,
 }
 
+/// What to do with an account that already has data (§6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkChoice {
+    Merge,
+    AccountOnly,
+    Cancel,
+}
+
 pub enum Event {
+    /// A link is under way (§5.1, step 4): the window says Linking….
+    Linking,
+    /// The account of the link has data: ask (§6), with its e-mail address.
+    LinkHasData {
+        account: String,
+    },
+    /// The link stopped; the app goes on stand-alone (§5.3, 12.3).
+    LinkFailed {
+        message: String,
+    },
     /// Show the sign-in form, with what is known and a message.
     NeedSignIn {
         server: String,
@@ -160,13 +181,18 @@ pub enum Event {
     Status(Status),
 }
 
-struct Worker {
-    events: async_channel::Sender<Event>,
-    session: Option<Session>,
-    api: Option<Api>,
-    replica: Option<Replica>,
+pub(crate) struct Worker {
+    pub(crate) events: async_channel::Sender<Event>,
+    pub(crate) session: Option<Session>,
+    pub(crate) api: Option<Api>,
+    pub(crate) replica: Option<Replica>,
+    /// The window asked to link this local profile: the next sign-in links
+    /// (spec/standalone.md §5).
+    pub(crate) linking: bool,
+    /// A link that waits for the answer to "This account already has data".
+    pub(crate) link_pending: Option<crate::worker_link::Pending>,
     /// A sign-in that waits for its second step.
-    pending: Option<(Api, String, String)>,
+    pub(crate) pending: Option<(Api, String, String)>,
     /// When the next sync is due after local edits.
     sync_due: Option<Instant>,
     /// The desktop has a network.
@@ -228,7 +254,7 @@ pub fn invite_secret(typed: &str) -> Option<String> {
 }
 
 impl Worker {
-    fn send(&self, event: Event) {
+    pub(crate) fn send(&self, event: Event) {
         let _ = self.events.send_blocking(event);
     }
 
@@ -245,7 +271,7 @@ impl Worker {
         });
     }
 
-    fn show_account(&self) {
+    pub(crate) fn show_account(&self) {
         if let Some(Ok(account)) = self.replica.as_ref().map(Replica::account) {
             if let Some(Ok(set)) = self.replica.as_ref().map(|r| r.field_set_at("task", "when")) {
                 self.send(Event::WhenSet(set));
@@ -260,6 +286,10 @@ impl Worker {
             return self.ask_sign_in(None);
         };
         if session.local {
+            // A link that did not finish goes on, or back (§5.3).
+            if let Some(link) = crate::worker_link::unfinished(&session) {
+                return self.resume_link(session, link);
+            }
             return self.open_local(session, None);
         }
         let token = match session.token() {
@@ -295,17 +325,15 @@ impl Worker {
             Ok(replica) => {
                 self.replica = Some(replica);
                 session.save();
-                // Once, at the choice: nothing is backed up by itself
-                // (Martien's decision; spec/standalone.md gives the words).
-                let notice = crate::i18n::tr(NO_BACKUP_NOTICE).to_string();
-                self.open_local(session, Some(notice));
+                // The window tells once that nothing is backed up (§4.3).
+                self.open_local(session, None);
             }
             Err(_) => self.ask_sign_in(Some("Starting without a server failed.")),
         }
     }
 
     /// Opens a local profile: its replica, no server, no keyring, no sync.
-    fn open_local(&mut self, session: Session, notice: Option<String>) {
+    pub(crate) fn open_local(&mut self, session: Session, notice: Option<String>) {
         if self.replica.as_ref().is_none_or(|r| r.local_profile().is_none()) {
             match Replica::open(&session.replica_file()) {
                 Ok(replica) if replica.local_profile().is_some() => self.replica = Some(replica),
@@ -391,6 +419,9 @@ impl Worker {
     }
 
     fn signed_in(&mut self, api: Api, user: User, token: String, notice: Option<String>) {
+        if std::mem::take(&mut self.linking) {
+            return self.link_signed_in(api, user, token);
+        }
         let session = Session {
             server: api.server().to_string(),
             email: user.email,
@@ -500,7 +531,7 @@ impl Worker {
         self.send(Event::Rest { id, result });
     }
 
-    fn sync(&mut self) {
+    pub(crate) fn sync(&mut self) {
         if self.api.is_none() || self.replica.is_none() {
             return;
         }
@@ -591,6 +622,8 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
             session: None,
             api: None,
             replica: None,
+            linking: false,
+            link_pending: None,
             pending: None,
             sync_due: None,
             online: true,
@@ -615,6 +648,12 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
             match command {
                 Command::Start => worker.start(),
                 Command::StartLocal => worker.start_local(),
+                Command::LinkBegin => worker.linking = true,
+                Command::LinkCancel => {
+                    worker.linking = false;
+                    worker.pending = None;
+                }
+                Command::LinkChoice(choice) => worker.link_choice(choice),
                 Command::SignIn {
                     server,
                     email,
@@ -647,16 +686,19 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
                 Command::Network(online) => worker.network(online),
                 Command::Write { ops, today, undo } => worker.write(ops, today, undo),
                 Command::SignOut => worker.sign_out(),
+                Command::SignOutWithCopy => worker.sign_out_with_copy(),
                 Command::Flush(done) => {
                     let _ = done.send(());
                 }
                 Command::Rest { id, call } => worker.rest(id, call),
                 Command::Local { id, call } => {
-                    let result = match worker.replica.as_ref() {
+                    let result = match worker.replica.as_mut() {
                         Some(replica) => call(replica),
                         None => Err(ApiError::Unauthorized),
                     };
                     worker.send(Event::Rest { id, result });
+                    // An import changed the records: show them.
+                    worker.show_account();
                 }
             }
         }
@@ -683,6 +725,8 @@ mod tests {
             // An address that is never answered: a try would hang.
             api: Some(Api::new("http://10.255.255.1:9", Some("t".into()))),
             replica: Some(Replica::in_memory().unwrap()),
+            linking: false,
+            link_pending: None,
             pending: None,
             sync_due: None,
             online: true,

@@ -12,7 +12,7 @@ use crate::prefs;
 use crate::session::Session;
 use crate::theme::{Palette, Theme};
 use crate::undo::{Undoable, Undone};
-use crate::worker::{self, Command, Event, Status};
+use crate::worker::{self, Command, Event, LinkChoice, Status};
 use adw::prelude::*;
 use dingen_core::model::{Account, Project, Task, When};
 use dingen_core::views::{self, Containers};
@@ -241,6 +241,19 @@ impl Ui {
                 self.stack.set_visible_child_name("signin");
             }
             Event::KeyringSilent => self.stack.set_visible_child_name("keyring"),
+            Event::Linking => {
+                self.signin.set_linking(false);
+                self.stack.set_visible_child_name("main");
+                self.notice_text.set_text(tr("Linking…"));
+                self.notice_row.set_visible(true);
+            }
+            Event::LinkHasData { account } => self.ask_link(&account),
+            Event::LinkFailed { message } => {
+                self.signin.set_linking(false);
+                self.stack.set_visible_child_name("main");
+                self.notice_text.set_text(&message);
+                self.notice_row.set_visible(true);
+            }
             Event::NeedCode { message } => {
                 self.signin.show_code(message);
                 self.stack.set_visible_child_name("signin");
@@ -258,7 +271,11 @@ impl Ui {
             Event::InvitationRequest { message } => self.signin.show_request(message),
             Event::SignedIn { session, notice } => {
                 self.signin.password.set_text("");
+                self.signin.set_linking(false);
                 let local = session.local;
+                // A new local profile (or copy) has not shown its notice yet.
+                let fresh = local && !no_backup_told(&session.user_id);
+                let user_id = session.user_id.clone();
                 *self.session.borrow_mut() = Some(session);
                 // A local profile has no server to ask (spec/standalone.md §3).
                 if !local {
@@ -268,9 +285,13 @@ impl Ui {
                 }
                 *self.activity.borrow_mut() = Default::default();
                 *self.account.borrow_mut() = Account::default();
-                *self.page.borrow_mut() = Page::Today;
+                // A new local profile opens on its empty Inbox (§2.1).
+                *self.page.borrow_mut() = if fresh { Page::Inbox } else { Page::Today };
                 *self.open_task.borrow_mut() = None;
                 self.stack.set_visible_child_name("main");
+                if fresh {
+                    self.tell_no_backup(&user_id);
+                }
                 self.render();
                 // A notice from signing in stays until it is dismissed.
                 self.notice_text.set_text(notice.as_deref().unwrap_or_default());
@@ -645,7 +666,9 @@ impl Ui {
     /// As [`Ui::rest`], on the replica itself rather than the server.
     pub(super) fn local(
         &self,
-        call: impl FnOnce(&dingen_core::replica::Replica) -> Result<serde_json::Value, dingen_core::api::ApiError>
+        call: impl FnOnce(
+                &mut dingen_core::replica::Replica,
+            ) -> Result<serde_json::Value, dingen_core::api::ApiError>
             + Send
             + 'static,
         answer: impl FnOnce(Result<serde_json::Value, dingen_core::api::ApiError>) + 'static,
@@ -659,11 +682,111 @@ impl Ui {
         });
     }
 
+    /// Sign out (spec/standalone.md §7, 12.4): Remove the data from this
+    /// device, Continue without a server with a copy, or Cancel; nothing is
+    /// preselected.
+    pub(super) fn ask_sign_out(self: &Rc<Self>) {
+        let dialog = adw::AlertDialog::new(Some(tr("Sign out")), None);
+        dialog.add_responses(&[
+            ("remove", tr("Remove the data from this device")),
+            ("copy", tr("Continue without a server, with a copy")),
+            ("cancel", tr("Cancel")),
+        ]);
+        dialog.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+        dialog.set_close_response("cancel");
+        dialog.set_widget_name("dialog:sign-out");
+        let ui = self.clone();
+        dialog.connect_response(None, move |_, response| match response {
+            "remove" => ui.send(Command::SignOut),
+            "copy" => ui.send(Command::SignOutWithCopy),
+            _ => {}
+        });
+        dialog.present(Some(&self.window));
+        #[cfg(debug_assertions)]
+        dev::register_dialog(&dialog);
+    }
+
+    /// Link to a server… (spec/standalone.md §5.1): the first screen's form
+    /// with the link's title and intro; signing in there links.
+    pub(super) fn start_link(self: &Rc<Self>) {
+        self.send(Command::LinkBegin);
+        self.signin.set_linking(true);
+        self.signin.show("", "", None);
+        self.stack.set_visible_child_name("signin");
+    }
+
+    /// The account of the link has data (§6): Merge (preselected), Use the
+    /// account only, Cancel.
+    fn ask_link(self: &Rc<Self>, account: &str) {
+        let dialog = adw::AlertDialog::new(
+            Some(tr("This account already has data")),
+            Some(
+                &tr("Your data on this device can be merged with the data in {account}. Nothing is thrown away.")
+                    .replace("{account}", account),
+            ),
+        );
+        dialog.add_responses(&[
+            ("merge", tr("Merge")),
+            ("account-only", tr("Use the account only")),
+            ("cancel", tr("Cancel")),
+        ]);
+        dialog.set_response_appearance("merge", adw::ResponseAppearance::Suggested);
+        dialog.set_default_response(Some("merge"));
+        dialog.set_close_response("cancel");
+        dialog.set_widget_name("dialog:link");
+        let ui = self.clone();
+        dialog.connect_response(None, move |_, response| {
+            let choice = match response {
+                "merge" => LinkChoice::Merge,
+                "account-only" => LinkChoice::AccountOnly,
+                _ => LinkChoice::Cancel,
+            };
+            if choice == LinkChoice::Cancel {
+                ui.notice_row.set_visible(false);
+            }
+            ui.send(Command::LinkChoice(choice));
+        });
+        dialog.present(Some(&self.window));
+        #[cfg(debug_assertions)]
+        dev::register_dialog(&dialog);
+    }
+
+    /// Once per local profile (and copy), when it is made: Dingen makes no
+    /// back-up outside this device (spec/standalone.md §4.3), with OK.
+    fn tell_no_backup(self: &Rc<Self>, user_id: &str) {
+        let dialog = adw::AlertDialog::new(
+            Some(tr("Dingen makes no back-up outside this device")),
+            Some(tr(
+                "Dingen does not back up your data outside this device by itself. To keep a copy, export it by hand in Settings > Data.",
+            )),
+        );
+        dialog.add_responses(&[("ok", tr("OK"))]);
+        dialog.set_default_response(Some("ok"));
+        dialog.set_close_response("ok");
+        dialog.set_widget_name("dialog:no-backup");
+        let user_id = user_id.to_string();
+        dialog.connect_response(None, move |_, _| {
+            prefs::set(&no_backup_key(&user_id), serde_json::json!(true));
+        });
+        dialog.present(Some(&self.window));
+        #[cfg(debug_assertions)]
+        dev::register_dialog(&dialog);
+    }
+
     /// A local profile: no server (spec/standalone.md §3); account, agents,
     /// members, activity, calendars and administration are not shown.
     pub(super) fn is_local(&self) -> bool {
         self.session.borrow().as_ref().is_some_and(|s| s.local)
     }
+}
+
+/// Where a local profile remembers that it showed the no-back-up notice.
+fn no_backup_key(user_id: &str) -> String {
+    format!("noBackupTold:{user_id}")
+}
+
+fn no_backup_told(user_id: &str) -> bool {
+    prefs::get(&no_backup_key(user_id)).and_then(|v| v.as_bool()) == Some(true)
 }
 
 /// The first descendant with this widget name.
@@ -780,6 +903,7 @@ pub fn build(app: &adw::Application, show: bool) {
     let notice_row = row_box(6);
     notice_row.add_css_class("foot-notice");
     let notice_text = label("", &[]);
+    notice_text.set_widget_name("notice:text");
     notice_text.set_wrap(true);
     notice_text.set_hexpand(true);
     notice_text.set_max_width_chars(24);
@@ -1069,6 +1193,13 @@ pub fn build(app: &adw::Application, show: bool) {
     // Signing in.
     let handle = ui.clone();
     ui.signin.connect(move |command| handle.send(command));
+    // Cancel on the link's form: back to the app, stand-alone as before.
+    let handle = ui.clone();
+    ui.signin.link_cancel.connect_clicked(move |_| {
+        handle.send(Command::LinkCancel);
+        handle.signin.set_linking(false);
+        handle.stack.set_visible_child_name("main");
+    });
 
     // Actions, with their keys set in main.rs.
     let sync = gio::SimpleAction::new("sync", None);

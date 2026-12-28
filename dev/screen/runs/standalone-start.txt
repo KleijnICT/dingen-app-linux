@@ -6,6 +6,7 @@ wait:1500
 windowshot:standalone-first-screen
 click:#signin:local
 wait:2500
+answer:ok
 print:#sync:status
 windowshot:standalone-empty
 click:#toolbar:new-task

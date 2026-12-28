@@ -21,7 +21,35 @@ fn status_line() -> gtk::Label {
     line
 }
 
+/// A local profile's tab (spec/standalone.md §2.1, 12.2): No server, and
+/// Link to a server.
+fn no_server(ui: &Rc<Ui>) -> gtk::Widget {
+    let root = column(28);
+    let group = group(tr("No server"));
+    group.append(&hint(tr("Your data is only on this device.")));
+    let link = gtk::Button::with_label(tr("Link to a server…"));
+    link.add_css_class("button-primary");
+    link.set_halign(gtk::Align::Start);
+    link.set_widget_name("settings:link");
+    let handle = ui.clone();
+    link.connect_clicked(move |button| {
+        if let Some(dialog) = button
+            .ancestor(adw::Dialog::static_type())
+            .and_downcast::<adw::Dialog>()
+        {
+            dialog.close();
+        }
+        handle.start_link();
+    });
+    group.append(&link);
+    root.append(&group);
+    root.upcast()
+}
+
 pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
+    if ui.is_local() {
+        return no_server(ui);
+    }
     let root = column(28);
     let me = ui.me.borrow().clone().unwrap_or(Value::Null);
     let user = &me["user"];
@@ -50,7 +78,7 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
         {
             dialog.close();
         }
-        handle.send(Command::SignOut);
+        handle.ask_sign_out();
     });
     who.append(&sign_out);
     root.append(&who);

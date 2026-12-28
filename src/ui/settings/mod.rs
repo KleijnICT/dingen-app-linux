@@ -16,7 +16,7 @@ mod tags;
 /// The tabs, in the web app's order: id, label, icon, administrators only.
 /// The tabs a local profile does not show: they need a server
 /// (spec/standalone.md §3).
-const SERVER_TABS: [&str; 4] = ["account", "agents", "calendars", "admin"];
+const SERVER_TABS: [&str; 3] = ["agents", "calendars", "admin"];
 
 const TABS: [(&str, &str, &str, bool); 8] = [
     ("general", "General", "settings", false),
@@ -141,6 +141,11 @@ impl Ui {
                 *current.borrow_mut() = id.to_string();
                 clear(&body);
                 let name = TABS.iter().find(|t| t.0 == id).map(|t| t.1).unwrap_or("General");
+                let name = if id == "account" && ui.is_local() {
+                    "No server"
+                } else {
+                    name
+                };
                 title.set_text(tr(name));
                 let mut child = tabs.first_child();
                 while let Some(button) = child {
@@ -179,6 +184,12 @@ impl Ui {
                     }
                     let content = row_box(10);
                     content.append(&icon(image, palette.get("muted"), 16));
+                    // A local profile shows No server in place of the account.
+                    let name = if local && id == "account" {
+                        "No server"
+                    } else {
+                        name
+                    };
                     content.append(&label(tr(name), &[]));
                     let button = gtk::Button::new();
                     button.set_child(Some(&content));

@@ -16,6 +16,11 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     root.append(&app);
 
     let server = group(tr("Server"));
+    if ui.is_local() {
+        server.append(&hint(tr("No server")));
+        root.append(&server);
+        return root.upcast();
+    }
     if let Some(session) = ui.session.borrow().as_ref() {
         server.append(&hint(&session.server));
     }
