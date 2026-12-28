@@ -118,6 +118,13 @@
   </screenshots>
 
   <releases>
+    <release version="1.0.0~rc.4" date="2026-12-28" type="development">
+      <description>
+        <p>A project planned for a later date holds its tasks back from Anytime until its date, as in Things; it shows as one row in Upcoming.</p>
+        <p>A new version installed while Dingen runs is noticed, with Restart; in the background Dingen restarts itself.</p>
+        <p>Group headings show the area's icon or the project's progress ring; long titles wrap and show whole; the task panel's OK closes at the first click; a moved task keeps the list where it was, and a drag scrolls the list at its edges.</p>
+      </description>
+    </release>
     <release version="1.0.0~rc.3" date="2026-12-14" type="development">
       <description>
         <p>Checking off a task no longer freezes Dingen when the sound output is broken: the change is written first, and the sound plays on its own.</p>

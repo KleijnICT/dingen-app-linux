@@ -4,7 +4,19 @@ Versions follow the rules in the README ("Versioning"): until 1.0.0 they
 follow the Dingen app; from 1.0.0 the minor is the shared feature set and the
 last number counts this app's own fixes.
 
-## Unreleased
+## 1.0.0-rc.4
+
+The rules of Dingen 1.0.0-rc.4: a project planned for a later date holds
+its tasks back from Anytime (the core `core-v1.0.0-rc.4`, conformance set
+8). Also everything for Linux since rc.3: restarting after an update,
+group headings with icons, long titles, the task panel, the scroll
+position and scrolling while dragging, and time limits on other programs.
+
+**Upgrading**
+
+- The sync protocol is unchanged (4). Nothing to do. From this version a
+  running Dingen notices the next update itself; this time, quit the old
+  one (`Ctrl+Q`) and start Dingen again after installing.
 
 ### Added
 
