@@ -1,0 +1,31 @@
+// The server stops while a link is under way (spec/standalone.md §5.3,
+// S16): the app stays stand-alone with its task and says why (12.3). See
+// dev/standalone-link-tests.sh.
+wait:1500
+click:#signin:local
+wait:2500
+answer:ok
+click:#toolbar:new-task
+wait:1000
+type:Kept when the server goes
+click:#panel:ok
+wait:1000
+action:win.settings
+wait:800
+click:#settings:account
+wait:500
+click:#settings:link
+wait:1000
+check:Self-hosted
+fill:#server=http://localhost:8183
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:9000
+print:#sync:status
+print:#notice:text
+click:Inbox
+wait:800
+labels:task-title
+windowshot:link-server-gone
+quit

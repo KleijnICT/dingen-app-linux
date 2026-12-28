@@ -103,6 +103,7 @@ impl Worker {
             Ok(link) => link,
             Err(e) => return self.link_failed(None, &session, reason(&e)),
         };
+        dev_stop("signed-in", &local);
         self.send(Event::Linking);
         // One replica per user: a new, empty one for this account.
         let file = session.replica_file();
@@ -111,7 +112,13 @@ impl Worker {
             Ok(replica) => replica,
             Err(e) => return self.link_failed(Some(link), &session, e.to_string()),
         };
-        match link::look(&mut account, &api) {
+        // An account with data asks, unless all of it is this device's own
+        // (an import of an earlier attempt that reached the server, §6).
+        let ask = link::look(&mut account, &api).and_then(|has_data| match self.replica.as_ref() {
+            Some(local) if has_data => link::must_ask(&account, local, &link),
+            _ => Ok(has_data),
+        });
+        match ask {
             Ok(true) => {
                 let email = session.email.clone();
                 self.link_pending = Some(Pending {
@@ -180,10 +187,10 @@ impl Worker {
                 return;
             };
             // A copy linked to another account on the same server gets new
-            // ids in the file only; the map stays in the link state (§5.4).
+            // ids in the file only, from its map for that account (§5.4).
             let file = match link::link_file_for(
-                &mut link,
                 replica,
+                &link,
                 env!("CARGO_PKG_VERSION"),
                 &now(),
                 &mut dingen_core::ids::ulid,
@@ -191,8 +198,12 @@ impl Worker {
                 Ok(file) => file,
                 Err(e) => return self.link_failed(Some(link), &session, reason(&e)),
             };
+            dev_pause();
             if let Err(e) = link::import(&mut link, &api, &file) {
                 return self.link_failed(Some(link), &session, reason(&e));
+            }
+            if let Some(local) = self.local_session() {
+                dev_stop("importing", &local);
             }
         }
         self.link_switch(api, &mut account, link, session, kept);
@@ -219,6 +230,7 @@ impl Worker {
         let Some(local) = self.local_session() else {
             return;
         };
+        dev_stop("switching", &local);
         // The account replica is reopened as the app's own.
         let opened = Replica::open(&session.replica_file());
         let Ok(opened) = opened else {
@@ -352,5 +364,35 @@ impl Worker {
                 self.link_switch(api, &mut account, link, session, kept);
             }
         }
+    }
+}
+
+/// Debug builds, for the runs of an interrupted link (S15):
+/// `DINGEN_LINK_STOP=<phase>` ends the app right after that phase is
+/// written, as a crash or a closed laptop would. Once per profile: the next
+/// start goes on as the user's would.
+fn dev_stop(phase: &str, local: &Session) {
+    #[cfg(debug_assertions)]
+    if std::env::var("DINGEN_LINK_STOP").as_deref() == Ok(phase) {
+        let done = state_file(local).with_extension("stopped");
+        if !done.exists() {
+            let _ = std::fs::write(&done, phase);
+            eprintln!("dev: link stopped in {phase}");
+            std::process::exit(0);
+        }
+    }
+    let _ = (phase, local);
+}
+
+/// Debug builds: `DINGEN_LINK_PAUSE_MS` waits before step 4, so a run can
+/// stop the server while a link is under way (S16).
+fn dev_pause() {
+    #[cfg(debug_assertions)]
+    if let Some(ms) = std::env::var("DINGEN_LINK_PAUSE_MS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        eprintln!("dev: link pauses before the import");
+        std::thread::sleep(std::time::Duration::from_millis(ms));
     }
 }

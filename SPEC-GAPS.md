@@ -39,3 +39,18 @@ Each says what the client does now and where that came from.
 Settled by conformance version 2 and no longer gaps: deleting a tag and the
 names a tag may have (`tag-tree`), search (`search`), Today's dayparts and
 "Next week" (`today`), reading a typed duration (`duration`, `parse`).
+
+## Stand-alone
+
+1. **Order of the buttons in a question** (standalone.md §12: "Buttons come
+   in the order given"). libadwaita's `AlertDialog` stacks them with Cancel
+   at the top and the main button at the bottom when they do not fit side
+   by side. The main button (Merge in §6) is highlighted and is the one
+   Enter chooses; signing out (§7) highlights nothing but Remove in red.
+   Kept as the platform's convention (t28, 28 December 2026); see PARITY.md.
+2. **Where the safety copy goes** (§5.3, step 3: "the device's back-up
+   place"). `$XDG_DATA_HOME/dingen/backups/dingen-export-<day>.json`, with
+   `-2`, `-3` … when a file of that day exists. Nothing removes them.
+3. **Which spaces a copy keeps without `owner`** follows §7, step 2; a
+   replica that has not pulled since this version knows no spaces yet and
+   keeps every record (nothing is lost).

@@ -16,6 +16,7 @@ last number counts this app's own fixes.
   - You sign in or create an account. An account that already has data asks Merge, Use the account only or Cancel.
   - A back-up file is written first.
   - An interrupted link restarts safely.
+  - A link that reached the server without an answer is not doubled by the next one: an account that holds only this device's data is merged without asking.
 - **Signing out** now asks: remove the data from this device, or continue without a server with a copy.
 - **`dingen add`** and the other commands work on a local profile without syncing. On a fresh install `dingen add` makes one. `today --json` says `"local": true`.
 

@@ -1,0 +1,25 @@
+// The second link after one whose import reached the server (spec/
+// standalone.md §6, S12): the account holds only this device's data, so
+// nothing is asked; the task is there once. See dev/standalone-link-tests.sh.
+wait:1500
+action:win.settings
+wait:800
+click:#settings:account
+wait:500
+wait:100
+click:#settings:link
+wait:1000
+wait:100
+check:Self-hosted
+fill:#server=http://localhost:8183
+fill:#email=test@example.com
+fill:#password=correct horse battery
+click:#submit
+wait:6000
+print:#sync:status
+print:#notice:text
+click:Inbox
+wait:800
+labels:task-title
+windowshot:link-again
+quit

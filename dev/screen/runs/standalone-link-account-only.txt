@@ -1,0 +1,32 @@
+// S12, Use the account only (spec/standalone.md §6; demo server, sam):
+// the account stays as it is, the local task only in the back-up file.
+wait:1500
+click:#signin:local
+wait:2500
+answer:ok
+click:#toolbar:new-task
+wait:1000
+type:Only on this device
+click:#panel:ok
+wait:1000
+action:win.settings
+wait:800
+click:#settings:account
+wait:500
+click:#settings:link
+wait:1000
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:6000
+windowshot:s12-question
+answer:account-only
+wait:6000
+print:#sync:status
+print:#notice:text
+click:Inbox
+wait:800
+labels:task-title
+windowshot:s12-account-only
+quit

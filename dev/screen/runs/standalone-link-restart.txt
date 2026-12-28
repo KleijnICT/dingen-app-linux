@@ -1,0 +1,10 @@
+// The start after an interrupted link (spec/standalone.md §5.3, S15): see
+// dev/standalone-link-tests.sh.
+wait:6000
+print:#sync:status
+print:#notice:text
+click:Inbox
+wait:800
+labels:task-title
+windowshot:link-restarted
+quit
