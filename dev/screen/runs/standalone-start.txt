@@ -1,0 +1,20 @@
+// Use without a server (spec/standalone.md §2.1): the first screen's
+// button makes a local profile and opens the app with an empty Inbox; a
+// task added there stays after the app starts again (DINGEN_THEN=
+// dev/screen/runs/standalone-again.txt).
+wait:1500
+windowshot:standalone-first-screen
+click:#signin:local
+wait:2500
+print:#sync:status
+windowshot:standalone-empty
+click:#toolbar:new-task
+wait:1000
+type:Without a server
+click:#panel:ok
+wait:1000
+click:Inbox
+wait:800
+labels:task-title
+windowshot:standalone-inbox
+quit

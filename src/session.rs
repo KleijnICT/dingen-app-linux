@@ -1,5 +1,8 @@
 //! Who is signed in where, kept between runs. The session token goes into the
 //! system keyring (Secret Service), never into a file.
+//!
+//! Or a local profile, without a server (spec/standalone.md §2.2): only its
+//! local user id is kept, it has no token and never asks the keyring.
 
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -21,6 +24,9 @@ pub struct Session {
     pub server: String,
     pub email: String,
     pub user_id: String,
+    /// A local profile: no server, no email, no token; `user_id` is the
+    /// local user id (made on this device).
+    pub local: bool,
 }
 
 pub fn home_dir(variable: &str, fallback: &str) -> PathBuf {
@@ -36,14 +42,42 @@ fn config_file() -> PathBuf {
 }
 
 impl Session {
+    /// A local profile with this local user id.
+    pub fn local(user_id: &str) -> Session {
+        Session {
+            server: String::new(),
+            email: String::new(),
+            user_id: user_id.to_string(),
+            local: true,
+        }
+    }
+
     pub fn load() -> Option<Session> {
-        let value: Value = serde_json::from_str(&std::fs::read_to_string(config_file()).ok()?).ok()?;
+        Self::read(&std::fs::read_to_string(config_file()).ok()?)
+    }
+
+    /// From the text of the session file: a server's session as it has
+    /// always been written, or `{"local": true, "userId": …}`.
+    fn read(text: &str) -> Option<Session> {
+        let value: Value = serde_json::from_str(text).ok()?;
         let text = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
+        if value.get("local").and_then(Value::as_bool) == Some(true) {
+            return Some(Session::local(&text("userId")?));
+        }
         Some(Session {
             server: text("server")?,
             email: text("email")?,
             user_id: text("userId")?,
+            local: false,
         })
+    }
+
+    /// The text of the session file; a server's session as before.
+    fn text(&self) -> String {
+        if self.local {
+            return json!({ "local": true, "userId": self.user_id }).to_string();
+        }
+        json!({ "server": self.server, "email": self.email, "userId": self.user_id }).to_string()
     }
 
     pub fn save(&self) {
@@ -51,16 +85,25 @@ impl Session {
         if let Some(dir) = file.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let value = json!({ "server": self.server, "email": self.email, "userId": self.user_id });
-        let _ = std::fs::write(file, value.to_string());
+        let _ = std::fs::write(file, self.text());
     }
 
     pub fn forget() {
         let _ = std::fs::remove_file(config_file());
     }
 
-    /// The file of this user's replica. One file per user per server.
+    /// The file of this user's replica. One file per user per server; a
+    /// local profile's is `local-<local user id>.db`.
     pub fn replica_file(&self) -> PathBuf {
+        let dir = home_dir("XDG_DATA_HOME", ".local/share");
+        let _ = std::fs::create_dir_all(&dir);
+        dir.join(self.replica_name())
+    }
+
+    fn replica_name(&self) -> String {
+        if self.local {
+            return format!("local-{}.db", self.user_id);
+        }
         let host: String = self
             .server
             .trim_start_matches("https://")
@@ -74,9 +117,7 @@ impl Session {
                 }
             })
             .collect();
-        let dir = home_dir("XDG_DATA_HOME", ".local/share");
-        let _ = std::fs::create_dir_all(&dir);
-        dir.join(format!("{host}-{}.db", self.user_id))
+        format!("{host}-{}.db", self.user_id)
     }
 
     fn secret_tool(&self, action: &str) -> Command {
@@ -99,6 +140,9 @@ impl Session {
     /// Stores the session token in the keyring. False when there is no
     /// keyring, or it did not answer within [`KEYRING_STORE`].
     pub fn store_token(&self, token: &str) -> bool {
+        if self.local {
+            return false;
+        }
         // The token goes in through standard input, so it is in no command line.
         crate::child::run(
             &mut self.secret_tool("store"),
@@ -112,10 +156,17 @@ impl Session {
     /// no keyring), `Err` when the keyring did not answer within
     /// [`KEYRING`] (locked and waiting for a prompt, or stuck).
     pub fn token(&self) -> Result<Option<String>, KeyringSilent> {
+        // A local profile has no token and never asks the keyring.
+        if self.local {
+            return Ok(None);
+        }
         lookup(&mut self.secret_tool("lookup"), KEYRING)
     }
 
     pub fn clear_token(&self) {
+        if self.local {
+            return;
+        }
         let _ = crate::child::run(&mut self.secret_tool("clear"), None, KEYRING);
     }
 }
@@ -154,6 +205,35 @@ mod tests {
         let answer = lookup(Command::new(&path).arg("lookup"), limit);
         let _ = std::fs::remove_dir_all(&dir);
         answer
+    }
+
+    /// Users with a server notice nothing: their session file reads as
+    /// before, is written back the same, and names the same replica file.
+    #[test]
+    fn a_server_session_reads_and_writes_as_before() {
+        // As the app has always written it (serde_json sorts the keys).
+        let text = r#"{"email":"me@example.org","server":"https://dingen.example.org","userId":"01M83XJ8801W82E44THBXM8WSS"}"#;
+        let session = Session::read(text).unwrap();
+        assert!(!session.local);
+        assert_eq!(session.server, "https://dingen.example.org");
+        assert_eq!(session.email, "me@example.org");
+        assert_eq!(session.text(), text);
+        assert_eq!(
+            session.replica_name(),
+            "dingen.example.org-01M83XJ8801W82E44THBXM8WSS.db"
+        );
+    }
+
+    #[test]
+    fn a_local_profile_has_its_own_file_and_no_keyring() {
+        let session = Session::local("01M83XJA6GPT2FAVXC6RP7S4X3");
+        let text = session.text();
+        assert_eq!(text, r#"{"local":true,"userId":"01M83XJA6GPT2FAVXC6RP7S4X3"}"#);
+        assert_eq!(Session::read(&text), Some(session.clone()));
+        assert_eq!(session.replica_name(), "local-01M83XJA6GPT2FAVXC6RP7S4X3.db");
+        // No keyring: no secret-tool is started (none would answer here).
+        assert_eq!(session.token(), Ok(None));
+        assert!(!session.store_token("secret"));
     }
 
     #[test]

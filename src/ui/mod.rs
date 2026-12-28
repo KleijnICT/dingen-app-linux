@@ -392,9 +392,10 @@ impl Ui {
             Status::Syncing => ("syncing", tr("Syncing…").to_string()),
             Status::Synced => ("synced", tr("Synced").to_string()),
             Status::Offline => ("offline", tr("Offline").to_string()),
+            Status::Local => ("local", tr("No server").to_string()),
             Status::Outdated(_) => ("outdated", tr("Update needed").to_string()),
         };
-        for old in ["syncing", "synced", "offline", "outdated"] {
+        for old in ["syncing", "synced", "offline", "outdated", "local"] {
             self.status_dot.remove_css_class(old);
         }
         self.status_dot.add_css_class(class);

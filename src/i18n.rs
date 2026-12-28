@@ -415,6 +415,9 @@ const NL: &[(&str, &str)] = &[
     ("In the background", "Op de achtergrond"),
     ("A new version of Dingen is installed.", "Er is een nieuwe versie van Dingen geïnstalleerd."),
     ("Restart", "Herstarten"),
+    ("No server", "Geen server"),
+    ("Use without a server", "Gebruik zonder server"),
+    ("Starting without a server failed.", "Starten zonder server is mislukt."),
     ("Keep running when the window is closed", "Blijf draaien als het venster dicht is"),
     ("Start when you sign in to the desktop", "Start bij het inloggen op de computer"),
     (

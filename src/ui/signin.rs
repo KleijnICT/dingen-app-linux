@@ -90,8 +90,14 @@ pub(super) struct SignIn {
     /// The demo accounts of a demo server, to sign in without a password.
     demo_box: gtk::Box,
     demo: RefCell<Vec<serde_json::Value>>,
+    /// Use without a server: a local profile (spec/standalone.md §2.1).
+    local_button: gtk::Button,
     send: RefCell<Option<SendCommand>>,
 }
+
+/// The words of the button that starts without a server. A stand-in until
+/// spec/standalone.md gives the exact text; only here.
+const USE_WITHOUT_SERVER: &str = "Use without a server";
 
 impl SignIn {
     /// The server the form signs in to; `None` when self-hosted and empty.
@@ -158,6 +164,7 @@ impl SignIn {
             .set_visible(matches!(mode, Mode::Forgot | Mode::Request));
         self.demo_box
             .set_visible(mode == Mode::SignIn && !self.demo.borrow().is_empty());
+        self.local_button.set_visible(mode == Mode::SignIn);
         show_error(&self.error, None);
         self.notice.set_visible(false);
     }
@@ -323,6 +330,9 @@ impl SignIn {
 
     pub(super) fn connect(self: &Rc<Self>, send: impl Fn(Command) + Clone + 'static) {
         *self.send.borrow_mut() = Some(Rc::new(send.clone()));
+        let start_local = send.clone();
+        self.local_button
+            .connect_clicked(move |_| start_local(Command::StartLocal));
         let s = self.clone();
         let send_form = send.clone();
         let submit = move || {
@@ -628,6 +638,11 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     demo_box.add_css_class("demo-accounts");
     demo_box.set_visible(false);
     password_form.append(&demo_box);
+    // Or no server at all: everything stays on this device.
+    let local_button = gtk::Button::with_label(tr(USE_WITHOUT_SERVER));
+    local_button.add_css_class("signin-local");
+    local_button.set_widget_name("signin:local");
+    password_form.append(&local_button);
 
     let code_form = form();
     let code_intro = intro_label(tr("Enter the 6-digit code from your authenticator app."));
@@ -698,6 +713,7 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
             status: RefCell::new(None),
             demo_box,
             demo: RefCell::new(vec![]),
+            local_button,
             send: RefCell::new(None),
         },
     )

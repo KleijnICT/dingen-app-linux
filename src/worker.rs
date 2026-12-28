@@ -7,7 +7,7 @@ use crate::undo::Undoable;
 use dingen_core::actions::Write;
 use dingen_core::api::{Api, ApiError, Login, User};
 use dingen_core::model::Account;
-use dingen_core::replica::{Replica, ReplicaError};
+use dingen_core::replica::{LocalProfile, Replica, ReplicaError};
 use dingen_core::{dates, hlc, ids};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -18,6 +18,9 @@ const SYNC_AFTER_EDIT: Duration = Duration::from_millis(300);
 pub enum Command {
     /// Open the stored session, if there is one.
     Start,
+    /// Use without a server: a new local profile, opened at once
+    /// (spec/standalone.md §2.1).
+    StartLocal,
     SignIn {
         server: String,
         email: String,
@@ -90,6 +93,8 @@ pub enum Status {
     Offline,
     /// The server no longer accepts this version of the app.
     Outdated(String),
+    /// A local profile: no server to sync with (spec/standalone.md §2).
+    Local,
 }
 
 pub enum Event {
@@ -241,6 +246,9 @@ impl Worker {
         let Some(session) = self.session.clone() else {
             return self.ask_sign_in(None);
         };
+        if session.local {
+            return self.open_local(session, None);
+        }
         let token = match session.token() {
             Ok(Some(token)) => token,
             Ok(None) => return self.ask_sign_in(None),
@@ -259,6 +267,42 @@ impl Worker {
             ),
             None,
         );
+    }
+
+    /// A new local profile (Use without a server): its replica, then the
+    /// session file that makes it the one that opens from now on.
+    fn start_local(&mut self) {
+        let profile = LocalProfile::new();
+        let session = Session::local(&profile.user_id);
+        let made = Replica::open(&session.replica_file()).and_then(|mut replica| {
+            replica.make_local_with(profile)?;
+            Ok(replica)
+        });
+        match made {
+            Ok(replica) => {
+                self.replica = Some(replica);
+                session.save();
+                self.open_local(session, None);
+            }
+            Err(_) => self.ask_sign_in(Some("Starting without a server failed.")),
+        }
+    }
+
+    /// Opens a local profile: its replica, no server, no keyring, no sync.
+    fn open_local(&mut self, session: Session, notice: Option<String>) {
+        if self.replica.as_ref().is_none_or(|r| r.local_profile().is_none()) {
+            match Replica::open(&session.replica_file()) {
+                Ok(replica) if replica.local_profile().is_some() => self.replica = Some(replica),
+                // Not a local profile's replica (or none): nothing is made
+                // up in its place; back to the first screen.
+                _ => return self.ask_sign_in(Some("Starting without a server failed.")),
+            }
+        }
+        self.api = None;
+        self.session = Some(session.clone());
+        self.send(Event::SignedIn { session, notice });
+        self.show_account();
+        self.send(Event::Status(Status::Local));
     }
 
     /// Shows what is in the replica at once, then syncs.
@@ -335,6 +379,7 @@ impl Worker {
             server: api.server().to_string(),
             email: user.email,
             user_id: user.id,
+            local: false,
         };
         session.save();
         let stored = session.store_token(&token);
@@ -553,6 +598,7 @@ pub fn spawn(commands: Receiver<Command>, events: async_channel::Sender<Event>) 
             };
             match command {
                 Command::Start => worker.start(),
+                Command::StartLocal => worker.start_local(),
                 Command::SignIn {
                     server,
                     email,

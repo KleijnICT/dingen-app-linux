@@ -1,0 +1,8 @@
+// The local profile opens again at once, without the first screen.
+wait:2500
+print:#sync:status
+click:Inbox
+wait:800
+labels:task-title
+windowshot:standalone-again
+quit
