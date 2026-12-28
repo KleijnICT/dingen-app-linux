@@ -1,0 +1,31 @@
+// Link to an account that has data (demo server, sam@example.com): the
+// question of §6; Merge puts the local task next to the account's.
+wait:1500
+click:#signin:local
+wait:2500
+answer:ok
+click:#toolbar:new-task
+wait:1000
+type:Merged from this device
+click:#panel:ok
+wait:1000
+action:win.settings
+wait:800
+click:#settings:account
+wait:500
+click:#settings:link
+wait:1000
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:6000
+windowshot:standalone-link-question
+answer:merge
+wait:6000
+print:#sync:status
+print:#notice:text
+click:Inbox
+wait:800
+labels:task-title
+quit

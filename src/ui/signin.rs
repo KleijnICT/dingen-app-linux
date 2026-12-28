@@ -90,6 +90,15 @@ pub(super) struct SignIn {
     /// The demo accounts of a demo server, to sign in without a password.
     demo_box: gtk::Box,
     demo: RefCell<Vec<serde_json::Value>>,
+    /// Use without a server: a local profile (spec/standalone.md §2.1),
+    /// with its hint.
+    local_button: gtk::Button,
+    local_hint: gtk::Label,
+    /// Linking a local profile to a server (spec/standalone.md §5.1): the
+    /// same form, with its own title and intro, and Cancel.
+    linking: Cell<bool>,
+    link_title: gtk::Label,
+    pub(super) link_cancel: gtk::Button,
     send: RefCell<Option<SendCommand>>,
 }
 
@@ -111,7 +120,11 @@ impl SignIn {
         self.mode.set(mode);
         let status = self.status.borrow().clone();
         let first = status.as_ref().is_some_and(|s| !s.has_users);
+        let linking = self.linking.get();
         let intro = match mode {
+            Mode::SignIn if linking => {
+                "Sign in or create an account. Your data on this device then moves to that account and syncs."
+            }
             Mode::SignIn => "Sign in to continue.",
             Mode::Register if first => "Welcome. Create the first account on this server.",
             Mode::Register => "Create an account.",
@@ -158,6 +171,10 @@ impl SignIn {
             .set_visible(matches!(mode, Mode::Forgot | Mode::Request));
         self.demo_box
             .set_visible(mode == Mode::SignIn && !self.demo.borrow().is_empty());
+        self.local_button.set_visible(mode == Mode::SignIn && !linking);
+        self.local_hint.set_visible(mode == Mode::SignIn && !linking);
+        self.link_title.set_visible(linking);
+        self.link_cancel.set_visible(linking);
         show_error(&self.error, None);
         self.notice.set_visible(false);
     }
@@ -177,6 +194,12 @@ impl SignIn {
         self.fill_demo(server, demo);
         let mode = if first { Mode::Register } else { self.mode.get() };
         self.set_mode(mode);
+    }
+
+    /// The form for linking (on) or for the first screen (off).
+    pub(super) fn set_linking(&self, on: bool) {
+        self.linking.set(on);
+        self.set_mode(Mode::SignIn);
     }
 
     /// Shows the password form with what is known and a message. A session on
@@ -323,6 +346,9 @@ impl SignIn {
 
     pub(super) fn connect(self: &Rc<Self>, send: impl Fn(Command) + Clone + 'static) {
         *self.send.borrow_mut() = Some(Rc::new(send.clone()));
+        let start_local = send.clone();
+        self.local_button
+            .connect_clicked(move |_| start_local(Command::StartLocal));
         let s = self.clone();
         let send_form = send.clone();
         let submit = move || {
@@ -524,6 +550,11 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     };
 
     let password_form = form();
+    let link_title = label(tr("Link to a server"), &["signin-text"]);
+    link_title.add_css_class("heading");
+    link_title.set_xalign(0.0);
+    link_title.set_visible(false);
+    password_form.append(&link_title);
     let intro = intro_label(tr("Sign in to continue."));
     password_form.append(&intro);
     let server = entry("doe.dingen.app", gtk::InputPurpose::Url);
@@ -628,6 +659,22 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
     demo_box.add_css_class("demo-accounts");
     demo_box.set_visible(false);
     password_form.append(&demo_box);
+    // Or no server at all: everything stays on this device.
+    let local_button = gtk::Button::with_label(tr("Use without a server"));
+    local_button.add_css_class("signin-local");
+    local_button.set_widget_name("signin:local");
+    password_form.append(&local_button);
+    let local_hint = label(
+        tr("Your data stays on this device. You can link a server later to sync."),
+        &["settings-hint"],
+    );
+    local_hint.set_wrap(true);
+    local_hint.set_max_width_chars(36);
+    local_hint.set_xalign(0.0);
+    password_form.append(&local_hint);
+    let link_cancel = link(tr("Cancel"), "link:cancel");
+    link_cancel.set_visible(false);
+    password_form.append(&link_cancel);
 
     let code_form = form();
     let code_intro = intro_label(tr("Enter the 6-digit code from your authenticator app."));
@@ -698,6 +745,11 @@ pub(super) fn build_signin() -> (gtk::Box, SignIn) {
             status: RefCell::new(None),
             demo_box,
             demo: RefCell::new(vec![]),
+            local_button,
+            local_hint,
+            linking: Cell::new(false),
+            link_title,
+            link_cancel,
             send: RefCell::new(None),
         },
     )

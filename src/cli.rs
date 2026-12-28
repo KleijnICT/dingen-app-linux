@@ -348,6 +348,8 @@ pub struct SyncState {
     pub offline: bool,
     /// When the last sync that reached the server finished (an instant).
     pub last_synced: Option<String>,
+    /// A local profile: no server, so never offline and never synced.
+    pub local: bool,
 }
 
 /// A calendar as the app keeps it: `(id, name, color, area)`.
@@ -472,6 +474,7 @@ pub fn today_json(
         "running": sync.running,
         "offline": sync.offline,
         "lastSynced": sync.last_synced,
+        "local": sync.local,
         "area": name_of_area(area),
         "events": day_events,
         "projects": day_projects,
@@ -549,14 +552,33 @@ const SYNC_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 /// The app's session, its replica and an API with its token: for a command
 /// while the app does not run (this process is then the only instance, so
 /// the replica is not opened twice).
+///
+/// A local profile (spec/standalone.md §8) has no token: it never asks the
+/// keyring and never syncs.
 struct Local {
     session: crate::session::Session,
     replica: dingen_core::replica::Replica,
-    token: String,
+    token: Option<String>,
 }
 
 fn local() -> Result<Local, &'static str> {
     let session = crate::session::Session::load().ok_or("signed-out")?;
+    open_local(session)
+}
+
+fn open_local(session: crate::session::Session) -> Result<Local, &'static str> {
+    if session.local {
+        let replica = dingen_core::replica::Replica::open(&session.replica_file()).map_err(|_| "replica")?;
+        // A local session names a local replica; anything else is not made up.
+        if replica.local_profile().is_none() {
+            return Err("replica");
+        }
+        return Ok(Local {
+            session,
+            replica,
+            token: None,
+        });
+    }
     // A keyring that does not answer is a fixed error after a few seconds,
     // not a command that waits for good.
     let token = session.token().map_err(|_| "keyring")?.ok_or("signed-out")?;
@@ -564,7 +586,26 @@ fn local() -> Result<Local, &'static str> {
     Ok(Local {
         session,
         replica,
-        token,
+        token: Some(token),
+    })
+}
+
+/// For `dingen add`: the profile there is, or, when there is none at all (no
+/// session file), a new local profile (spec/standalone.md §8). A session of
+/// a server without its token stays signed out: it never becomes local.
+fn local_or_new() -> Result<Local, &'static str> {
+    if let Some(session) = crate::session::Session::load() {
+        return open_local(session);
+    }
+    let profile = dingen_core::replica::LocalProfile::new();
+    let session = crate::session::Session::local(&profile.user_id);
+    let mut replica = dingen_core::replica::Replica::open(&session.replica_file()).map_err(|_| "replica")?;
+    replica.make_local_with(profile).map_err(|_| "replica")?;
+    session.save();
+    Ok(Local {
+        session,
+        replica,
+        token: None,
     })
 }
 
@@ -574,10 +615,11 @@ fn local() -> Result<Local, &'static str> {
 /// round goes on in its thread until this process ends, and SQLite keeps the
 /// replica whole either way).
 fn sync_briefly(local: Local) -> Option<Account> {
+    let token = local.token.clone()?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut local = local;
-        let api = dingen_core::api::Api::new(&local.session.server, Some(local.token.clone()));
+        let api = dingen_core::api::Api::new(&local.session.server, Some(token));
         let synced = local.replica.sync(&api).is_ok();
         let _ = tx.send(synced.then(|| local.replica.account().ok()).flatten());
     });
@@ -667,7 +709,7 @@ fn add(task: &NewTask, print: &dyn Fn(&Value)) -> i32 {
         print(&answer);
         return exit_of(&answer);
     }
-    let mut local = match local() {
+    let mut local = match local_or_new() {
         Ok(local) => local,
         Err(code) => return fail(code, print),
     };
@@ -688,8 +730,9 @@ fn add(task: &NewTask, print: &dyn Fn(&Value)) -> i32 {
     {
         return fail("replica", print);
     }
-    let pushed = sync_briefly(local).is_some();
-    print(&add_answer(&id, &task.title, Some(pushed)));
+    // Without a server there is nothing to push: `pushed` is null.
+    let pushed = local.token.is_some().then(|| sync_briefly(local).is_some());
+    print(&add_answer(&id, &task.title, pushed));
     EXIT_OK
 }
 
@@ -716,13 +759,14 @@ fn toggle(id: &str, complete: bool, print: &dyn Fn(&Value)) -> i32 {
     let Ok((written, sound)) = toggle_in(&mut local.replica, &ops, complete) else {
         return fail("replica", print);
     };
+    let has_server = local.token.is_some();
     let synced = sync_briefly(local);
-    let pushed = synced.is_some();
+    let pushed = has_server.then(|| synced.is_some());
     print(&toggle_answer(
         id,
         synced.as_ref().unwrap_or(&written),
         true,
-        Some(pushed),
+        pushed,
     ));
     if let Some(sound) = sound {
         // The sound plays from libcanberra's side: let it finish, counted
@@ -756,8 +800,11 @@ fn today_alone(print: &dyn Fn(&Value)) -> i32 {
         return fail("replica", print);
     };
     let session = local.session.clone();
+    let has_server = local.token.is_some();
     let synced = sync_briefly(local);
-    let offline = synced.is_none();
+    // A local profile is not offline: it has no server to reach.
+    let offline = has_server && synced.is_none();
+    let reached = synced.is_some();
     let account = synced.unwrap_or(before);
     let today = crate::ui::local_today();
     let area = crate::prefs::get_str("todayArea").filter(|id| account.area(id).is_some_and(|a| !a.deleted));
@@ -765,7 +812,8 @@ fn today_alone(print: &dyn Fn(&Value)) -> i32 {
     let sync = SyncState {
         running: false,
         offline,
-        last_synced: (!offline).then(now),
+        last_synced: reached.then(now),
+        local: !has_server,
     };
     print(&today_json(
         &account,
@@ -958,6 +1006,7 @@ mod tests {
             running: true,
             offline: false,
             last_synced: Some("2026-12-02T08:00:01.000Z".into()),
+            local: false,
         };
         let json = today_json(
             &account,

@@ -62,6 +62,7 @@ everywhere below unless a row says otherwise.
 | Links in notes       | `gtk::UriLauncher`                                                                                   | `ACTION_VIEW` intent / Custom Tabs                                         |
 | Language             | System locale; on Omarchy `~/.config/omarchy/language` (already so)                                  | System locale and Android 13 per-app language                             |
 | Colours              | Omarchy theme live, else Dingen's palette, light/dark with the system (already so)                   | Dingen's palette, light/dark with the system; Material You is a choice to make |
+| Dialog buttons       | libadwaita stacks the buttons of a question with Cancel at the top and the main button at the bottom; the main one is highlighted and chosen with Enter (stand-alone §6 Merge, §7 sign-out). Decided by t28 on 28 Dec 2026: a platform deviation from the order of standalone.md §12 | The order of §12 |
 
 ---
 

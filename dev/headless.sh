@@ -52,6 +52,7 @@ esac
 demo=; [ "$kind" = demo ] && demo=1
 data="$work/server"; rm -rf "$data"; mkdir -p "$data"
 (cd "$server_repo/apps/server" && exec env PORT=8183 DATA_DIR="$data" DINGEN_DEMO=$demo "${smtp[@]}" node dist/index.js >"$work/server.log" 2>&1) &
+echo $! >"$work/server.pid"   # for a script beside the app that stops it
 pids+=($!)
 for _ in $(seq 1 80); do curl -sf localhost:8183/api/health >/dev/null && break; sleep 0.25; done
 api() { curl -sf -H 'content-type: application/json' -b "$work/cookies" -c "$work/cookies" "$@"; }

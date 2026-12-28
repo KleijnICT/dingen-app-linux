@@ -106,7 +106,7 @@ impl Ui {
     /// Asks for the events when it is time (or `now`).
     pub(super) fn fetch_calendar(self: &Rc<Self>, now: bool) {
         let due = self.calendar_due.get().is_some_and(|due| Instant::now() >= due);
-        if self.session.borrow().is_none() || !(now || due) {
+        if self.session.borrow().is_none() || self.is_local() || !(now || due) {
             return;
         }
         self.calendar_due.set(None);

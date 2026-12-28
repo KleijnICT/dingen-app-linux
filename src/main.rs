@@ -24,6 +24,7 @@ mod ui;
 mod undo;
 mod update;
 mod worker;
+mod worker_link;
 
 use gtk::prelude::*;
 use gtk::{gio, glib};

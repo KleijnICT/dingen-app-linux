@@ -1,0 +1,36 @@
+// S12, Cancel (spec/standalone.md §6; demo server, sam): the app stays
+// stand-alone with its task and is signed out of the server.
+wait:1500
+click:#signin:local
+wait:2500
+answer:ok
+click:#toolbar:new-task
+wait:1000
+type:Still on this device
+click:#panel:ok
+wait:1000
+action:win.settings
+wait:800
+click:#settings:account
+wait:500
+click:#settings:link
+wait:1000
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:6000
+wait:200
+answer:cancel
+wait:3000
+print:#sync:status
+click:Inbox
+wait:800
+labels:task-title
+windowshot:s12-cancel
+action:win.settings
+wait:800
+click:#settings:account
+wait:500
+names:settings:
+quit

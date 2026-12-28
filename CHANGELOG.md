@@ -4,6 +4,27 @@ Versions follow the rules in the README ("Versioning"): until 1.0.0 they
 follow the Dingen app; from 1.0.0 the minor is the shared feature set and the
 last number counts this app's own fixes.
 
+## Unreleased
+
+**Use Dingen without a server** (spec/standalone.md, decided 28 December
+2026):
+
+- **Starting:** the first screen offers *Use without a server*. It makes a local profile on this device, tells you once that Dingen makes no back-up outside the device, and opens on an empty Inbox.
+- **What's missing:** a local profile has no account, sync, calendars, agents, members, activity or administration. Everything else works: the lists, review, search, tags, repeats, undo and reminders. "New in Today" remembers its day on the device.
+- **Back-up:** Settings > Data exports and imports the export file (format 3) without a server. Files go both ways between the app and a server.
+- **Linking:** Settings > *Link to a server…* moves the local data to an account.
+  - You sign in or create an account. An account that already has data asks Merge, Use the account only or Cancel.
+  - A back-up file is written first.
+  - An interrupted link restarts safely.
+  - A link that reached the server without an answer is not doubled by the next one: an account that holds only this device's data is merged without asking.
+- **Signing out** now asks: remove the data from this device, or continue without a server with a copy.
+- **`dingen add`** and the other commands work on a local profile without syncing. On a fresh install `dingen add` makes one. `today --json` says `"local": true`.
+
+**Upgrading**
+
+- If you sign in to a server, nothing changes. Your session, keyring entry and replica stay as they are.
+- Only signing out asks one question more.
+
 ## 1.0.0-rc.4
 
 The rules of Dingen 1.0.0-rc.4: a project planned for a later date holds

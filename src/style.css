@@ -48,6 +48,8 @@ window.dingen {
   background: @dg_ok;
 }
 .status-dot.syncing { background: @dg_accent; }
+/* A local profile: nothing to sync, so neither good nor bad. */
+.status-dot.local { background: @dg_muted; }
 .status-dot.offline,
 .status-dot.outdated { background: @dg_red; }
 .app-version {
@@ -128,6 +130,15 @@ button.button-quiet {
   padding: 6px 10px;
 }
 button.button-quiet:hover { background: alpha(@dg_fg, 0.05); }
+/* Use without a server, under the sign-in form: a plain outlined button. */
+button.signin-local {
+  margin-top: 8px;
+  border: 1px solid @dg_line;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-weight: 500;
+}
+button.signin-local:hover { background: alpha(@dg_fg, 0.05); }
 /* Every other real button: a hairline on the surface (web .button-secondary). */
 button.button-secondary {
   background: @dg_surface;

@@ -1,0 +1,53 @@
+// S3 (spec/standalone.md §12.5): on a local profile, without a server,
+// review, search, tags and repeat (the next one appears) work as
+// with a server. The reminder that goes off: standalone-reminder.sh.
+resize:1280x900
+wait:1500
+click:#signin:local
+wait:2500
+answer:ok
+// A project for Review.
+click:#sidebar:new-list
+wait:600
+click:#new-list:project
+wait:1200
+wait:1000
+// A task in Today with a tag and a daily repeat.
+click:Today
+wait:800
+action:win.new-task
+wait:800
+fill:#edit:title=Water the plants
+blur
+wait:400
+click:#add:tags
+wait:600
+fill:#edit:tags:task=Home
+enter:#edit:tags:task
+wait:800
+names:tag-remove:
+click:#add:repeat
+wait:600
+click:#repeat:save
+wait:800
+windowshot:s3-panel
+// Completing it makes the next one (undo: standalone-undo.txt).
+click:#panel:check
+wait:1500
+click:Upcoming
+wait:1000
+labels:task-title
+windowshot:s3-repeat-next
+// Review lists the project.
+click:Review
+wait:1200
+names:review:
+windowshot:s3-review
+// Search finds it.
+action:win.search
+wait:600
+fill:#edit:search=plants
+wait:1000
+labels:search-title
+windowshot:s3-search
+quit

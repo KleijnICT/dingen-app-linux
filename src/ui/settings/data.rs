@@ -77,9 +77,11 @@ pub(super) fn tab(ui: &Rc<Ui>) -> gtk::Widget {
     root.set_widget_name("data-tab");
 
     let export = group(tr("Export"));
-    export.append(&hint(tr(
-        "Download everything in your account as one JSON file: areas, projects, tasks, tags and checklists. Tokens and sessions are not included. Use it as a backup or to move to another Dingen.",
-    )));
+    export.append(&hint(tr(if ui.is_local() {
+        "Save everything on this device as one JSON file: areas, projects, tasks, tags and checklists. Use it as a back-up or to move to another Dingen."
+    } else {
+        "Download everything in your account as one JSON file: areas, projects, tasks, tags and checklists. Tokens and sessions are not included. Use it as a backup or to move to another Dingen."
+    })));
     let button = gtk::Button::with_label(tr("Export all data"));
     button.add_css_class("button-primary");
     button.set_halign(gtk::Align::Start);
@@ -136,6 +138,33 @@ fn export_to_file(ui: &Rc<Ui>, message: &gtk::Label) {
 
 fn export_to(ui: &Rc<Ui>, message: &gtk::Label, path: PathBuf) {
     let (ui2, message2) = (ui.clone(), message.clone());
+    if ui.is_local() {
+        // Without a server the app writes the file itself (spec/standalone.md §4.1).
+        let shown = path.display().to_string();
+        message2.set_text(tr("Loading…"));
+        message2.set_visible(true);
+        let message3 = message2.clone();
+        ui2.local(
+            move |replica| {
+                let now = dingen_core::dates::instant_from_ms(dingen_core::hlc::wall_now());
+                Ok(match replica.export_local(env!("CARGO_PKG_VERSION"), &now) {
+                    Ok(file) => match std::fs::write(&path, file.to_text()) {
+                        Ok(()) => Value::Null,
+                        Err(e) => Value::String(e.to_string()),
+                    },
+                    Err(e) => Value::String(e.to_string()),
+                })
+            },
+            move |result| {
+                message3.set_text(&match result {
+                    Ok(Value::String(problem)) => problem,
+                    Ok(_) => tr("Saved as {file}.").replace("{file}", &shown),
+                    Err(e) => error_text(&e),
+                });
+            },
+        );
+        return;
+    }
     {
         let shown = path.display().to_string();
         message2.set_text(tr("Loading…"));
@@ -184,23 +213,27 @@ fn pick_file(ui: &Rc<Ui>, slot: &gtk::Box) {
 fn check_file(ui: &Rc<Ui>, slot: &gtk::Box, path: PathBuf) {
     clear(slot);
     let (ui2, slot2, path2) = (ui.clone(), slot.clone(), path.clone());
-    ui.rest(
-        move |_| {
-            let json = std::fs::read(&path)
-                .ok()
-                .is_some_and(|bytes| serde_json::from_slice::<Value>(&bytes).is_ok());
-            Ok(json!(json))
-        },
-        move |result| {
-            if result.ok() != Some(json!(true)) {
-                slot2.append(&error_line(
-                    &tr("Import failed: {reason}").replace("{reason}", tr("this is not a JSON file")),
-                ));
-                return;
-            }
-            confirm(&ui2, &slot2, path2);
-        },
-    );
+    let is_json = move || {
+        let json = std::fs::read(&path)
+            .ok()
+            .is_some_and(|bytes| serde_json::from_slice::<Value>(&bytes).is_ok());
+        Ok(json!(json))
+    };
+    let answer = move |result: Result<Value, dingen_core::api::ApiError>| {
+        if result.ok() != Some(json!(true)) {
+            slot2.append(&error_line(
+                &tr("Import failed: {reason}").replace("{reason}", tr("this is not a JSON file")),
+            ));
+            return;
+        }
+        confirm(&ui2, &slot2, path2);
+    };
+    // Read on the worker: without a server there is no call to make.
+    if ui.is_local() {
+        ui.local(move |_| is_json(), answer);
+    } else {
+        ui.rest(move |_| is_json(), answer);
+    }
 }
 
 fn error_line(text: &str) -> gtk::Label {
@@ -237,6 +270,9 @@ fn confirm(ui: &Rc<Ui>, slot: &gtk::Box, path: PathBuf) {
         button.set_sensitive(false);
         button.set_label(tr("Importing…"));
         let (ui3, slot3, path2) = (ui2.clone(), slot2.clone(), path.clone());
+        if ui2.is_local() {
+            return import_local(&ui2, &slot2, path2);
+        }
         ui2.rest(
             move |api| {
                 let bytes = std::fs::read(&path2)
@@ -261,6 +297,51 @@ fn confirm(ui: &Rc<Ui>, slot: &gtk::Box, path: PathBuf) {
             },
         );
     });
+}
+
+/// Without a server the app reads the file into its replica itself
+/// (spec/standalone.md §4.2): the counts, or why the file was refused.
+fn import_local(ui: &Rc<Ui>, slot: &gtk::Box, path: PathBuf) {
+    let slot2 = slot.clone();
+    ui.local(
+        move |replica| {
+            let file: Value = std::fs::read(&path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+                .unwrap_or(Value::Null);
+            let reason = match replica.import_local(&file) {
+                Ok(Ok(imported)) => {
+                    return Ok(json!({ "counts": imported.counts_json(), "total": imported.total }));
+                }
+                Ok(Err(dingen_core::backup::ImportError::OldFormat(_))) => {
+                    tr("this file is from an older Dingen; import it on a server").to_string()
+                }
+                Ok(Err(refused)) => {
+                    tr("the file is not a valid Dingen export ({issue})").replace("{issue}", &refused.issue())
+                }
+                Err(e) => e.to_string(),
+            };
+            Ok(json!({ "refused": reason }))
+        },
+        move |result| {
+            clear(&slot2);
+            match result {
+                Ok(answer) if answer.get("refused").is_none() => {
+                    let lines = column(4);
+                    lines.set_widget_name("data:result");
+                    for line in summary_lines(&answer) {
+                        lines.append(&hint(&line));
+                    }
+                    slot2.append(&lines);
+                }
+                Ok(answer) => slot2.append(&error_line(
+                    &tr("Import failed: {reason}")
+                        .replace("{reason}", answer["refused"].as_str().unwrap_or("?")),
+                )),
+                Err(e) => slot2.append(&error_line(&import_error(&e))),
+            }
+        },
+    );
 }
 
 #[cfg(test)]
