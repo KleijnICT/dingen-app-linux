@@ -4,7 +4,19 @@ Versions follow the rules in the README ("Versioning"): until 1.0.0 they
 follow the Dingen app; from 1.0.0 the minor is the shared feature set and the
 last number counts this app's own fixes.
 
-## Unreleased
+## 1.0.0-rc.4
+
+The rules of Dingen 1.0.0-rc.4: a project planned for a later date holds
+its tasks back from Anytime (the core `core-v1.0.0-rc.4`, conformance set
+8). Also everything for Linux since rc.3: restarting after an update,
+group headings with icons, long titles, the task panel, the scroll
+position and scrolling while dragging, and time limits on other programs.
+
+**Upgrading**
+
+- The sync protocol is unchanged (4). Nothing to do. From this version a
+  running Dingen notices the next update itself; this time, quit the old
+  one (`Ctrl+Q`) and start Dingen again after installing.
 
 ### Added
 
@@ -19,6 +31,13 @@ last number counts this app's own fixes.
 
 ### Changed
 
+- A project planned for a later date holds its tasks back, as in Things
+  (spec §4.2, conformance set 8): until the project's date its tasks
+  without their own date are not in Anytime (as was already so for a
+  project on Someday), and the project is one row in Upcoming on that
+  date. From its date on the project is in Today and its tasks are in
+  Anytime again. The project's date is never copied to its tasks; a task
+  with its own date or deadline stays in Today or Upcoming.
 - In a list grouped by project (Today "By project", Anytime, Someday), an
   area's heading shows its own icon in its own colour and a project's its
   progress ring in its area's colour (dotted for Someday), as in the

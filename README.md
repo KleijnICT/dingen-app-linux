@@ -17,7 +17,7 @@ Install it from the [releases page](#installing) (x86_64 and aarch64), on Arch a
 Omarchy [as a pacman package](#arch-and-omarchy-a-pacman-package), or
 [build it](#building).
 
-Status: version 1.0.0-rc.3, a release candidate (`CHANGELOG.md`). It does everything of the
+Status: version 1.0.0-rc.4, a release candidate (`CHANGELOG.md`). It does everything of the
 web app 1.0.0-beta.4 that applies to a desktop client (`PARITY.md`, Linux column):
 signing in (with two-step verification, registration, invitations, demo
 accounts), offline work with a local replica, every list and view, writing
@@ -49,8 +49,8 @@ uses the same core. Core changes go there, not here. To move to a newer core:
 2. Here: set that tag in `Cargo.toml` (`tag = "core-v…"`), run
    `cargo update -p dingen-core`, then the tests, and commit both files.
 
-The core passes **version 4** of the conformance test set (sync protocol 4):
-all 647 cases in 17 suites. Its tests run in that repository. The shared
+The core passes **version 8** of the conformance test set (sync protocol 4):
+all 669 cases in 17 suites. Its tests run in that repository. The shared
 logic of the set (views, actions, repeats, review, Today, the tag tree,
 search, durations, reminders) comes from the core; the app adds none of its
 own.
@@ -75,7 +75,7 @@ Debian and Ubuntu: `sudo apt install libgtk-4-1 libadwaita-1-0
 libsecret-tools`).
 
 ```sh
-v=1.0.0-rc.3 arch=$(uname -m)
+v=1.0.0-rc.4 arch=$(uname -m)
 gh release download v$v -R KleijnICT/dingen-app-linux -p "dingen-$v-$arch-linux.tar.gz*"   # or download both files from the page
 sha256sum -c dingen-$v-$arch-linux.tar.gz.sha256
 tar xzf dingen-$v-$arch-linux.tar.gz

@@ -93,6 +93,7 @@ start hang, as a locked keyring waiting for its prompt does.
 | `group-headings.txt` | `demo` | Today "By project" and Anytime: area headings with their icon in their colour, project headings with their progress ring (spec/entities.md §10.1) |
 | `scroll-move.txt` | `demo` | "Crumb & Co. website" scrolled to the end, a task dragged to another heading: `scrollpos:` prints the position before and after (Broadway may keep a wrong height until the next frame; the jump itself showed in a real window) |
 | `scroll-drag.txt` | `demo` | `dragedge:<y>` holds a drag near the list's bottom edge (scrolls down), in the middle (stays), let go (stops), near the top edge (scrolls up) |
+| `project-planned.txt` | `demo` | "Portfolio refresh" planned for 2027-01-15 from its menu: `labels:task-title` in Anytime before and after (its three tasks leave), and the project as one row in Upcoming on that date |
 | `update-window.txt`, `update-background.txt` | through `dev/update-test.sh <work> window\|background` | A new program installed while Dingen runs (from a copy in `<work>/bin`): the banner with Restart, which saves the title typed in the panel and starts the new program with its window; with the window closed, the quiet restart with `--background`. `<work>/successor.log` shows how the new program was started |
 | `request-off.txt` | `mail light` | No link when the server takes no requests |
 | `request-admin.txt` | `mail light requests` | Administration: the address, an invalid one, turned off |
