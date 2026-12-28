@@ -1,0 +1,37 @@
+// The mark before a page title (spec/entities.md §10.2; demo server): each
+// fixed list shows its sidebar icon in its colour before its title, also
+// in a narrow window. (Review's own title shows when nothing is due.)
+resize:1280x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:4000
+click:#nav:inbox
+wait:800
+windowshot:mark-inbox
+click:#nav:today
+wait:800
+windowshot:mark-today
+click:#nav:upcoming
+wait:800
+windowshot:mark-upcoming
+click:#nav:anytime
+wait:800
+windowshot:mark-anytime
+click:#nav:someday
+wait:800
+windowshot:mark-someday
+click:#nav:review
+wait:800
+windowshot:mark-review
+click:#nav:logbook
+wait:1500
+windowshot:mark-logbook
+resize:560x900
+wait:800
+click:Today
+wait:800
+windowshot:mark-today-narrow
+quit

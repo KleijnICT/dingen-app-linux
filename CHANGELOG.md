@@ -6,6 +6,8 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+- **Page titles:** every fixed list (Inbox, Today, Upcoming, Anytime, Someday, Review, Logbook) shows its sidebar icon in its colour before the page title, a little larger than the text (spec/entities.md §10.2).
+
 **Use Dingen without a server** (spec/standalone.md, decided 28 December
 2026):
 

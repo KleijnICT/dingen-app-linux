@@ -141,7 +141,7 @@ impl Ui {
             .find(|(p, _)| p == page)
             .map(|(_, t)| *t)
             .unwrap_or("");
-        self.page_title(tr(title));
+        self.page_title(page, tr(title));
         if *page == Page::Today {
             let total = misc::total_duration(shown.iter().map(|t| t.duration));
             let mut sub = date_words_long(today);
