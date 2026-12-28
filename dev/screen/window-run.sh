@@ -10,7 +10,8 @@
 #
 # link: the debug build (app id app.dingen.client.test, so the owner's
 # Dingen is never asked) on a fresh profile, server plain (test@example.com,
-# "correct horse battery") at http://localhost:8183.
+# "correct horse battery") at http://localhost:8183; DINGEN_DEMO=1: a demo
+# server instead (sam@example.com has data).
 # upgrade: the rc.4 program signed in to that server, with a task made by
 # its own CLI, from a copy in <work>/bin; on its own D-Bus, because a
 # release build always takes the owner's app id. `touch <work>/install`
@@ -18,6 +19,10 @@
 # `touch <work>/open` starts the program in <work>/bin once more (the next
 # start of the same profile). The server and the session end with the
 # window's program.
+# Caution (28 Dec 2026): hypruse's `ui` could not tell this window's
+# accessibility tree from the owner's running Dingen and returned the
+# owner's; do not click by name while the owner's Dingen runs. A locked
+# session also refuses screenshots.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(realpath -m "${1:?work dir}"); mode=${2:?link|upgrade}; old=${3:-}
@@ -25,17 +30,18 @@ server_repo=${DINGEN_SERVER_REPO:-$HOME/Projects/dingen-app}
 
 if [ "${DINGEN_IN_NAMESPACE:-}" != 1 ]; then
   rm -rf "$work"; mkdir -p "$work"
-  exec unshare -rn env DINGEN_IN_NAMESPACE=1 "$0" "$work" "$mode" "$old"
+  exec unshare -rn env DINGEN_IN_NAMESPACE=1 DINGEN_DEMO="${DINGEN_DEMO:-}" "$0" "$work" "$mode" "$old"
 fi
 ip link set lo up
 pids=()
 trap 'for p in "${pids[@]}"; do kill "$p" 2>/dev/null || true; done' EXIT
 
 data="$work/server"; mkdir -p "$data"
-(cd "$server_repo/apps/server" && exec env PORT=8183 DATA_DIR="$data" node dist/index.js >"$work/server.log" 2>&1) &
+demo=; [ "${DINGEN_DEMO:-}" = 1 ] && demo=1
+(cd "$server_repo/apps/server" && exec env PORT=8183 DATA_DIR="$data" DINGEN_DEMO=$demo node dist/index.js >"$work/server.log" 2>&1) &
 pids+=($!)
 for _ in $(seq 1 80); do curl -sf localhost:8183/api/health >/dev/null && break; sleep 0.25; done
-curl -sf -H 'content-type: application/json' -X POST localhost:8183/api/auth/register \
+[ -n "$demo" ] || curl -sf -H 'content-type: application/json' -X POST localhost:8183/api/auth/register \
   -d '{"email":"test@example.com","password":"correct horse battery"}' >/dev/null
 
 home="$work/home"
