@@ -19,6 +19,13 @@ last number counts this app's own fixes.
 
 ### Changed
 
+- A project planned for a later date holds its tasks back, as in Things
+  (spec §4.2, conformance set 8): until the project's date its tasks
+  without their own date are not in Anytime (as was already so for a
+  project on Someday), and the project is one row in Upcoming on that
+  date. From its date on the project is in Today and its tasks are in
+  Anytime again. The project's date is never copied to its tasks; a task
+  with its own date or deadline stays in Today or Upcoming.
 - In a list grouped by project (Today "By project", Anytime, Someday), an
   area's heading shows its own icon in its own colour and a project's its
   progress ring in its area's colour (dotted for Someday), as in the

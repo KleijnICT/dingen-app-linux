@@ -1,0 +1,35 @@
+// A project planned for a later date holds its tasks back from Anytime
+// (spec/entities.md §4.2; demo server). "Portfolio refresh" has anytime
+// tasks; planned for 2027-01-15, they leave Anytime and the project is a
+// row in Upcoming on that date.
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:4000
+click:Anytime
+wait:1200
+labels:task-title
+windowshot:planned-anytime-before
+click:Portfolio refresh
+wait:1200
+click:#project-menu
+wait:600
+click:When@sheet
+wait:600
+click:#when:date@sheet
+wait:600
+calendar:2027-01-15
+wait:1500
+windowshot:planned-project
+click:Anytime
+wait:1200
+labels:task-title
+windowshot:planned-anytime-after
+click:Upcoming
+wait:1200
+scroll:end
+wait:800
+windowshot:planned-upcoming
+quit

@@ -49,8 +49,8 @@ uses the same core. Core changes go there, not here. To move to a newer core:
 2. Here: set that tag in `Cargo.toml` (`tag = "core-v…"`), run
    `cargo update -p dingen-core`, then the tests, and commit both files.
 
-The core passes **version 4** of the conformance test set (sync protocol 4):
-all 647 cases in 17 suites. Its tests run in that repository. The shared
+The core passes **version 8** of the conformance test set (sync protocol 4):
+all 669 cases in 17 suites. Its tests run in that repository. The shared
 logic of the set (views, actions, repeats, review, Today, the tag tree,
 search, durations, reminders) comes from the core; the app adds none of its
 own.
