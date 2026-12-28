@@ -50,6 +50,8 @@ use std::time::Duration;
 type Drop = Rc<dyn Fn(&str, bool)>;
 /// A drop in the list at a height.
 type Gap = Rc<dyn Fn(&str, f64)>;
+/// A drag over the list at a height, or ended.
+type Edge = Rc<dyn Fn(Option<f64>)>;
 
 thread_local! {
     /// What each draggable widget carries, and what each drop target does,
@@ -58,12 +60,18 @@ thread_local! {
     static TARGETS: RefCell<HashMap<String, Drop>> = RefCell::new(HashMap::new());
     /// A drop in the list at a height, and the list.
     static GAP: RefCell<Option<(gtk::Widget, Gap)>> = const { RefCell::new(None) };
+    /// A drag held at a height over the list (`None`: let go).
+    static EDGE: RefCell<Option<Edge>> = const { RefCell::new(None) };
     /// The question on screen.
     static DIALOG: RefCell<Option<adw::AlertDialog>> = const { RefCell::new(None) };
 }
 
 pub(super) fn register_gap(area: &gtk::Widget, drop: Gap) {
     GAP.with(|g| *g.borrow_mut() = Some((area.clone(), drop)));
+}
+
+pub(super) fn register_edge(edge: Edge) {
+    EDGE.with(|e| *e.borrow_mut() = Some(edge));
 }
 
 pub(super) fn register_dialog(dialog: &adw::AlertDialog) {
@@ -102,6 +110,19 @@ fn resolve(window: &gtk::Window, name: &str) -> Result<String, String> {
         })
         .map(|widget| widget.widget_name().to_string())
         .ok_or_else(|| format!("nothing {prefix}… shows {title:?}"))
+}
+
+/// The scrolled list of the content pane.
+fn content_scroll(window: &gtk::Window) -> Result<gtk::ScrolledWindow, String> {
+    let mut all = vec![];
+    descendants(window.upcast_ref(), &mut all);
+    let body = all
+        .into_iter()
+        .find(|w| w.has_css_class("content-body"))
+        .ok_or("no list")?;
+    body.ancestor(gtk::ScrolledWindow::static_type())
+        .and_downcast()
+        .ok_or_else(|| "a list that does not scroll".to_string())
 }
 
 /// Every descendant of a widget, depth first, visible ones only.
@@ -465,6 +486,35 @@ fn step(window: &gtk::Window, line: &str) -> Result<Option<u64>, String> {
             if !found.is_empty() {
                 return Err(format!("{} control(s) without a name", found.len()));
             }
+        }
+        "scroll" => {
+            // `scroll:<pixels>` or `scroll:end`: the list scrolled there.
+            let adjustment = content_scroll(window)?.vadjustment();
+            let value = match rest {
+                "end" => adjustment.upper() - adjustment.page_size(),
+                n => n.parse().map_err(|_| "scroll:<pixels>|end")?,
+            };
+            adjustment.set_value(value);
+        }
+        "dragedge" => {
+            // `dragedge:<y>`: a drag held at that height over the list (as
+            // the pointer would be); `dragedge:end` lets go.
+            let at = match rest {
+                "end" => None,
+                y => Some(y.parse().map_err(|_| "dragedge:<y>|end")?),
+            };
+            let edge = EDGE.with(|e| e.borrow().clone()).ok_or("no list")?;
+            edge(at);
+        }
+        "scrollpos" => {
+            // Where the list is scrolled to, of how much.
+            let adjustment = content_scroll(window)?.vadjustment();
+            eprintln!(
+                "dev: scrollpos {rest} {:.0} of {:.0} (page {:.0})",
+                adjustment.value(),
+                adjustment.upper(),
+                adjustment.page_size()
+            );
         }
         "wait" => return Ok(rest.parse().ok()),
         "shot" => {

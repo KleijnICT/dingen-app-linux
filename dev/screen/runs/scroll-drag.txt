@@ -1,0 +1,28 @@
+// A drag held near the bottom edge of the list scrolls it down, near the
+// top edge up; let go, it stops (demo server, "Crumb & Co. website").
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:4000
+click:Crumb & Co. website
+wait:1500
+click:Completed
+wait:1000
+scrollpos:start
+dragedge:300
+wait:600
+scrollpos:middle
+dragedge:712
+wait:1500
+scrollpos:bottom-edge
+dragedge:end
+scrollpos:let-go
+wait:1000
+scrollpos:still
+dragedge:4
+wait:1500
+scrollpos:top-edge
+dragedge:end
+quit
