@@ -32,6 +32,23 @@ pub(super) fn nav_count(page: &Page, lists: &views::TaskLists, review_due: usize
     }
 }
 
+/// The mark of a fixed list: its icon in its colour, as before its row in
+/// the sidebar and before its page title (spec/entities.md §10.2).
+pub(super) fn list_mark(page: &Page, palette: &Palette, size: i32) -> gtk::Image {
+    let (name, color) = match page {
+        Page::Review => ("list-restart", "evening"),
+        Page::Anytime => ("anytime", "fg"),
+        _ => {
+            let name = LISTS
+                .iter()
+                .find(|(p, _, _)| p == page)
+                .map_or("inbox", |(_, _, n)| *n);
+            (name, name)
+        }
+    };
+    icon(name, palette.get(color), size)
+}
+
 impl Ui {
     #[allow(clippy::too_many_arguments)]
     fn nav_item(
@@ -110,7 +127,7 @@ impl Ui {
         for (list, title, name) in LISTS {
             // Review sits between Someday and the Logbook.
             if list == Page::Logbook {
-                let image = icon("list-restart", palette.get("evening"), 18);
+                let image = list_mark(&Page::Review, &palette, 18);
                 self.sidebar_list.append(&self.nav_item(
                     Page::Review,
                     &image,
@@ -123,7 +140,7 @@ impl Ui {
                 ));
             }
             let count = nav_count(&list, &lists, due);
-            let image = icon(name, palette.get(if name == "anytime" { "fg" } else { name }), 18);
+            let image = list_mark(&list, &palette, 18);
             let drop = list_spot(&list);
             let active = page == list;
             self.sidebar_list.append(&self.nav_item(

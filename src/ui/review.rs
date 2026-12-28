@@ -81,7 +81,7 @@ impl Ui {
                 }
             }
             None => {
-                self.page_title(tr("Review"));
+                self.page_title(&Page::Review, tr("Review"));
                 self.empty_state(
                     "Nothing to review",
                     "Projects and areas come back here when their review is due.",

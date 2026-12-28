@@ -286,10 +286,21 @@ impl Ui {
         group
     }
 
-    pub(super) fn page_title(&self, text: &str) {
+    /// The title of a fixed list's page, after the list's mark as in the
+    /// sidebar, a little larger than the text (spec/entities.md §10.2).
+    pub(super) fn page_title(&self, page: &Page, text: &str) {
+        let head = row_box(10);
+        head.add_css_class("page-head");
+        let mark = super::sidebar::list_mark(page, &self.palette(), 28);
+        mark.set_valign(gtk::Align::Center);
+        mark.set_widget_name("page:mark");
+        head.append(&mark);
         let title = label(text, &["page-title"]);
         title.set_wrap(true);
-        self.content.append(&title);
+        title.set_hexpand(true);
+        title.set_xalign(0.0);
+        head.append(&title);
+        self.content.append(&head);
     }
 
     pub(super) fn render_content(self: &Rc<Self>, account: &Account, containers: &Containers, today: &str) {

@@ -192,7 +192,7 @@ impl Ui {
         lists: &views::TaskLists,
         projects: &views::ProjectLists,
     ) {
-        self.page_title(tr("Logbook"));
+        self.page_title(&Page::Logbook, tr("Logbook"));
         // Without a server there is no activity to ask for: only what was done.
         if self.is_local() {
             return self.render_logbook(account, containers, today, lists, projects);
