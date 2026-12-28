@@ -1,0 +1,31 @@
+// A project scrolled down: a task moved to another heading keeps the list
+// where it was (demo server, "Crumb & Co. website").
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:4000
+click:Crumb & Co. website
+wait:1500
+click:Completed
+wait:1000
+scroll:end
+wait:800
+scrollpos:before
+windowshot:scroll-move-before
+drag:row@Mobile layouts>row@Cake order form
+wait:1500
+scrollpos:after
+windowshot:scroll-move-after
+wait:4000
+scrollpos:later
+windowshot:scroll-move-later
+scroll:0
+wait:800
+windowshot:scroll-move-top
+scroll:end
+wait:800
+scrollpos:end
+windowshot:scroll-move-end
+quit

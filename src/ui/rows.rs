@@ -524,6 +524,7 @@ impl Ui {
     /// a place to drop, wherever they are now (the lists may have been drawn
     /// again while dragging).
     pub(super) fn end_drag(&self) {
+        self.stop_edge();
         self.drop_mark.borrow_mut().take();
         self.show_drop_zones(false);
         clear_drag_marks(self.window.upcast_ref());

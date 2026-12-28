@@ -172,7 +172,7 @@ impl Ui {
                 *ui.review_pick.borrow_mut() = Some(id.clone());
                 ui.close_panel();
                 ui.render();
-                ui.content_scroll.vadjustment().set_value(0.0);
+                ui.scroll_to_top();
             });
             self.review_list.append(&button);
         }
@@ -193,7 +193,7 @@ impl Ui {
         *self.review_pick.borrow_mut() = review::select_after(&queue, &id);
         let now = dingen_core::dates::instant_from_ms(dingen_core::hlc::wall_now());
         self.write(vec![edit::change(kind, &id, json!({ "reviewedAt": now }))]);
-        self.content_scroll.vadjustment().set_value(0.0);
+        self.scroll_to_top();
     }
 
     /// "Review every N days/weeks/months/years" for a project or area, saved at

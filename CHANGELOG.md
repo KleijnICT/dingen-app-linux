@@ -29,6 +29,13 @@ last number counts this app's own fixes.
 
 ### Fixed
 
+- A project or area scrolled down stays where it is when a task is moved
+  to another heading (or anything else draws the list again). The title
+  and notes knew their height only a moment after drawing, and the list
+  was put back nearer the top in the meantime.
+- Dragging a task near the top or bottom edge of the list scrolls it, up
+  or down, faster closer to the edge, so a long project can be reordered
+  past what fits in the window.
 - Quit (`Ctrl+Q`) saves what is typed in the task panel first, and waits
   until it is written to this device's copy.
 - A long project or area name in the sidebar shows whole on hover; the

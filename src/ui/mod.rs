@@ -41,6 +41,7 @@ mod panel;
 mod restart;
 mod review;
 mod rows;
+mod scroll;
 mod selection_bar;
 mod settings;
 mod sheets;
@@ -160,6 +161,8 @@ struct Ui {
     drop_mark: RefCell<Option<(gtk::Widget, &'static str)>>,
     /// Reminders are sent up to this moment (`YYYY-MM-DD HH:MM`, local).
     reminded_until: RefCell<String>,
+    /// The list's scroll position held after drawing; scrolling along a drag.
+    scroll: scroll::Scroll,
     /// A newer Dingen on disk (restart.rs), and the banner that says so.
     update: RefCell<restart::Update>,
     update_banner: adw::Banner,
@@ -420,7 +423,7 @@ impl Ui {
         self.selection.borrow_mut().clear();
         *self.tag_filter.borrow_mut() = None;
         self.render();
-        self.content_scroll.vadjustment().set_value(0.0);
+        self.scroll_to_top();
     }
 
     fn render(self: &Rc<Self>) {
@@ -460,7 +463,10 @@ impl Ui {
         let containers = views::containers(&account);
         *self.page_filters.borrow_mut() = Default::default();
         self.render_sidebar(&account, &containers, &today);
+        // Drawn again, the list stays where it was scrolled to.
+        let scrolled = self.scroll_position();
         self.render_content(&account, &containers, &today);
+        self.keep_scroll(scrolled);
         self.render_panel(&account, &today);
         self.render_toolbar(&account);
         self.restore_focus(focus);
@@ -967,6 +973,7 @@ pub fn build(app: &adw::Application, show: bool) {
         drop_spots: RefCell::new(vec![]),
         drop_mark: RefCell::new(None),
         reminded_until: RefCell::new(String::new()),
+        scroll: Default::default(),
         update: RefCell::new(Default::default()),
         update_banner: update_banner.clone(),
         sheets_open: Cell::new(0),
@@ -1022,6 +1029,7 @@ pub fn build(app: &adw::Application, show: bool) {
     ui.connect_grip(&panel_grip, crate::layout::Edge::Left);
     // A drop between the rows of the list, or below the last one.
     ui.gap_target(clamp.upcast_ref());
+    ui.connect_scroll();
 
     ui.start_reminders(app);
     ui.watch_for_update();
