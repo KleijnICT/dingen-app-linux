@@ -443,14 +443,22 @@ impl Ui {
         let drag = gtk::GestureDrag::new();
         let start = Rc::new(Cell::new(0));
         let (ui, s) = (self.clone(), start.clone());
-        drag.connect_drag_begin(move |_, _, _| s.set(ui.width_of(edge)));
+        let g = grip.clone();
+        drag.connect_drag_begin(move |_, _, _| {
+            g.add_css_class("resizing");
+            s.set(ui.width_of(edge));
+        });
         let (ui, s) = (self.clone(), start.clone());
         drag.connect_drag_update(move |_, dx, _| {
             let max = layout::max_width(limits, ui.room_for(edge));
             ui.set_width(edge, layout::drag_width(s.get(), dx, edge, limits.min, max), None);
         });
         let ui = self.clone();
-        drag.connect_drag_end(move |_, _, _| prefs::set(key, json!(ui.width_of(edge))));
+        let g = grip.clone();
+        drag.connect_drag_end(move |_, _, _| {
+            g.remove_css_class("resizing");
+            prefs::set(key, json!(ui.width_of(edge)));
+        });
         grip.add_controller(drag);
         let keys = gtk::EventControllerKey::new();
         let ui = self.clone();

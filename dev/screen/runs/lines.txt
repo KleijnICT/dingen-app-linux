@@ -1,0 +1,44 @@
+// No lines between the parts of the screen at rest (spec/entities.md §10.3;
+// demo server; run it light and dark): no line under the heads of the
+// sidebar, the list and the task panel, none between the three, none in
+// Settings under the title or beside the tabs. The grip shows a line only
+// while dragging (the `resizing` class, set by the drag gesture). The
+// review queue has the task panel's colour. The lines that stay: under the
+// day headings, between the lists and the areas, and between the sections of
+// the task panel.
+resize:1280x900
+wait:1500
+check:Self-hosted
+fill:#server=http://localhost:8183
+wait:2500
+click:#demo:sam@example.com
+wait:4000
+click:#nav:upcoming
+wait:800
+windowshot:lines-wide
+click:#nav:review
+wait:1000
+windowshot:lines-review
+click:#nav:upcoming
+wait:800
+click:#toolbar:new-task
+wait:1000
+type:Buy stamps
+wait:500
+windowshot:lines-panel
+class:#grip:panel=resizing
+wait:300
+windowshot:lines-grip-dragging
+click:#panel:ok
+wait:1000
+action:win.settings
+wait:3000
+windowshot:lines-settings
+click:#settings:close
+wait:800
+resize:560x900
+wait:800
+click:Today
+wait:800
+windowshot:lines-narrow
+quit
