@@ -17,7 +17,7 @@ Install it from the [releases page](#installing) (x86_64 and aarch64), on Arch a
 Omarchy [as a pacman package](#arch-and-omarchy-a-pacman-package), or
 [build it](#building).
 
-Status: version 1.0.0-rc.4, a release candidate (`CHANGELOG.md`). It does everything of the
+Status: version 1.0.0-rc.5, a release candidate (`CHANGELOG.md`). It does everything of the
 web app 1.0.0-beta.4 that applies to a desktop client (`PARITY.md`, Linux column):
 signing in (with two-step verification, registration, invitations, demo
 accounts), offline work with a local replica, every list and view, writing
@@ -75,7 +75,7 @@ Debian and Ubuntu: `sudo apt install libgtk-4-1 libadwaita-1-0
 libsecret-tools`).
 
 ```sh
-v=1.0.0-rc.4 arch=$(uname -m)
+v=1.0.0-rc.5 arch=$(uname -m)
 gh release download v$v -R KleijnICT/dingen-app-linux -p "dingen-$v-$arch-linux.tar.gz*"   # or download both files from the page
 sha256sum -c dingen-$v-$arch-linux.tar.gz.sha256
 tar xzf dingen-$v-$arch-linux.tar.gz
