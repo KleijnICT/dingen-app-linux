@@ -6,6 +6,7 @@ last number counts this app's own fixes.
 
 ## Unreleased
 
+- **No lines between the parts of the screen:** the sidebar, the list and the task panel are told apart by their own background colours, with no line between them, under their heads or in Settings. The review queue has the task panel's colour. The grips that resize the sidebar and the task panel show a line only while the pointer is over them, while dragging or with keyboard focus (spec/entities.md §10.3).
 - **Page titles:** every fixed list (Inbox, Today, Upcoming, Anytime, Someday, Review, Logbook) shows its sidebar icon in its colour before the page title, a little larger than the text (spec/entities.md §10.2).
 
 **Use Dingen without a server** (spec/standalone.md, decided 28 December
