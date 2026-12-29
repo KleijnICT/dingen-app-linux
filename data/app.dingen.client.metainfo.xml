@@ -118,6 +118,13 @@
   </screenshots>
 
   <releases>
+    <release version="1.0.0~rc.5" date="2026-12-29" type="development">
+      <description>
+        <p>Dingen works without a server: the first screen offers Use without a server, which keeps everything on this device. Settings, Data exports and imports a back-up file, and Link to a server moves the data to an account later.</p>
+        <p>Signing out asks whether to remove the data from this device or to continue without a server with a copy.</p>
+        <p>Every list's page title shows the list's icon, and the sidebar, the list and the task panel are told apart by their colours instead of lines.</p>
+      </description>
+    </release>
     <release version="1.0.0~rc.4" date="2026-12-28" type="development">
       <description>
         <p>A project planned for a later date holds its tasks back from Anytime until its date, as in Things; it shows as one row in Upcoming.</p>
